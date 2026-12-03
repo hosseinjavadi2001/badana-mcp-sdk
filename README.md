@@ -1,10 +1,63 @@
 # Badana MCP SDK
 
+[![PyPI](https://img.shields.io/pypi/v/badana-mcp-sdk)](https://pypi.org/project/badana-mcp-sdk/)
+[![Python versions](https://img.shields.io/pypi/pyversions/badana-mcp-sdk)](https://pypi.org/project/badana-mcp-sdk/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![SDK CI](https://github.com/hosseinjavadi2001/badana-mcp-sdk/actions/workflows/ci.yml/badge.svg)](https://github.com/hosseinjavadi2001/badana-mcp-sdk/actions/workflows/ci.yml)
+
 Framework-independent Python SDK for secure product integration with an MCP gateway, including DanaPol. Use the same core from an existing application, an ASGI server, or a separately deployed Python integration service. No Django, FastAPI, FastMCP, ORM, or product database is required.
 
-**Status:** alpha (0.2.0), Python 3.11+. Open source under the [MIT License](LICENSE). PyPI publication is managed through the [release procedure](docs/release.md); this is not yet a production-certified integration.
+**Current release:** [0.2.0](https://pypi.org/project/badana-mcp-sdk/0.2.0/) · Python 3.11+ · [MIT License](LICENSE). Published through GitHub Actions using PyPI Trusted Publishing (OIDC). The SDK is in alpha development; it is not yet production-certified.
 
-## Install from source
+## Why Badana MCP SDK?
+
+- **Framework-independent:** use the Python core directly, mount the optional ASGI transport, or run a standalone service.
+- **Secure delegated access:** RS256 JWT validation, bounded JWKS caching and key rotation, explicit issuer, audience, scope and client checks.
+- **Product-owned authorization:** exact identity mapping, organization isolation, tool permissions and record-level authorization via adapters.
+- **Tool discovery:** decorators, explicit or inferred JSON Schema, and a versioned service manifest.
+- **Optional provisioning and writes:** separate machine-token authentication, product-controlled provisioning, transactional idempotency contracts and a SQLite reference helper.
+- **Cross-language integration:** an authenticated HTTPS sidecar with optional mTLS for products implemented in other languages.
+- **Developer tooling:** CLI, environment configuration, liveness/readiness endpoints, request limits and audit logging.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    G["Compatible MCP gateway"] -->|"Delegated JWT / MCP"| S["Badana MCP SDK"]
+    S --> A["Authentication and authorization"]
+    A --> T["Tool registry and manifest"]
+    T --> P["Native Python product adapter"]
+    T --> H["Optional HTTPS sidecar"]
+    P --> B["Product business logic and data"]
+    H --> R["Private product API in any language"]
+    G -->|"Dedicated machine JWT"| C["Optional control adapter"]
+    C --> B
+```
+
+The gateway owns AI access grants and approval; the product owns business authorization and persistence. The SDK connects these boundaries without replacing your application or identity provider.
+
+## Installation
+
+Install the published package from PyPI:
+
+```bash
+python -m pip install badana-mcp-sdk
+```
+
+For standalone ASGI serving, install the optional extra:
+
+```bash
+python -m pip install 'badana-mcp-sdk[serve]'
+```
+
+Pin the current release for reproducible integration:
+
+```bash
+python -m pip install 'badana-mcp-sdk[serve]==0.2.0'
+badana-mcp --version
+```
+
+### Install from source
 
 ```bash
 git clone https://github.com/hosseinjavadi2001/badana-mcp-sdk.git
@@ -14,7 +67,7 @@ python -m pip install -e '.[serve]'
 
 The core requires only PyJWT with cryptography, HTTPX and jsonschema (plus their transitive dependencies). Uvicorn is an optional ASGI server. No framework-specific types enter the public API.
 
-## Define the product
+## Quick start: define the product
 
 ```python
 from badana_mcp import (
@@ -59,12 +112,13 @@ async def list_projects(context, limit: int = 20):
 app = ASGIApplication(sdk, allowed_hosts=["erp.example"])
 ```
 
-The example above is integration pseudocode (users, permissions and projects are your product services). See [examples/standalone.py](examples/standalone.py) for a runnable read-only example.
+The example above is integration pseudocode (users, permissions and projects are your product services). See [examples/standalone.py](examples/standalone.py) for a runnable read-only example. Clone the repository and run the following from its root (the example is in the source repository):
 
 ```bash
 export EXAMPLE_ISSUER=https://identity.example/realms/example
 export EXAMPLE_EXCHANGE_CLIENTS=https://gateway.example/mcp
 export EXAMPLE_USER_SUBJECT=replace-with-real-subject
+badana-mcp check --sdk examples.standalone:sdk
 uvicorn examples.standalone:app --host 127.0.0.1 --port 8000
 ```
 
@@ -116,12 +170,41 @@ See [sidecar protocol](docs/sidecar.md) for the backend contract and trust bound
 
 See [CHANGELOG](CHANGELOG.md), [security policy](SECURITY.md), and [integration contract](docs/integration.md) for precise SDK interfaces, scope names, provisioning and idempotency requirements, and supported limitations.
 
+## Documentation
+
+| Guide | Description |
+| --- | --- |
+| [Integration contract](docs/integration.md) | Adapter interfaces, identity mapping, authorization and provisioning |
+| [Sidecar protocol](docs/sidecar.md) | Integrate non-Python products over a private HTTPS API |
+| [Standalone example](examples/standalone.py) | Runnable read-only integration |
+| [Sidecar example configuration](examples/sidecar.toml) | Declarative tool registration |
+| [Environment example](examples/sidecar.env.example) | Deployment configuration reference |
+| [Security policy](SECURITY.md) | Trust boundaries and responsible disclosure |
+| [Release procedure](docs/release.md) | Maintainer-only publishing workflow |
+| [Changelog](CHANGELOG.md) | Release history |
+| [Contributing](CONTRIBUTING.md) | Development and contribution guidelines |
+
 ## Development
 
+Clone the repository and run:
+
 ```bash
+git clone https://github.com/hosseinjavadi2001/badana-mcp-sdk.git
+cd badana-mcp-sdk
 python -m pip install -e '.[test]'
 python -m pytest -q
 python -m build
 ```
 
-No real service credentials are required by the tests. Before production, run a live integration test with your identity provider, gateway and actual product authorization model.
+No real service credentials are required by the tests. CI tests Python 3.11, 3.12 and 3.13, validates package builds and checks wheel installation. Before production, run a live integration test with your identity provider, gateway and actual product authorization model.
+
+## Release and compatibility status
+
+- Published package: [badana-mcp-sdk on PyPI](https://pypi.org/project/badana-mcp-sdk/).
+- Release 0.2.0: alpha; supports the documented tools-only MCP profile and DanaPol v1 integration contract.
+- PyPI publishing uses a separate, manually dispatched workflow and OIDC Trusted Publishing, without a long-lived PyPI API token. See the [release procedure](docs/release.md).
+- Live end-to-end product integration and independent security review remain outstanding. The SDK is not a complete implementation of every MCP feature.
+
+## License
+
+Released under the [MIT License](LICENSE). Commercial and non-commercial use, modification, and redistribution are permitted subject to the license terms.
