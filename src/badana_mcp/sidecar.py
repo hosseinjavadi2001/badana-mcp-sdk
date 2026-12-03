@@ -87,7 +87,7 @@ class BackendClient:
                                 or response.headers.get("content-type","").split(";",1)[0].strip().lower() != "application/json"):
                             raise Unavailable()
                         data = bytearray()
-                        async for chunk in response.aiter_raw():
+                        async for chunk in response.aiter_bytes():
                             data.extend(chunk)
                             if len(data) > self.max_bytes:
                                 raise Unavailable()

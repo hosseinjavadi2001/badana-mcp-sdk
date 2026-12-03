@@ -1,6 +1,6 @@
 # SDK integration contract (v1)
 
-The installable core is independent of every web framework and database. Product adapters may use async DB libraries, sync bridges supplied by the host application, or a private authenticated service API. This library never imports Django/FastAPI/FastMCP. The optional ASGI adapter is plain ASGI 3. If an application uses a different language, deploy a Python integration service with the SDK and implement the adapter against a private authenticated product API; the product must enforce resource permissions again and authenticate the service. No generic HTTP sidecar adapter is supplied in this release.
+The installable core is independent of every web framework and database. Product adapters may use async DB libraries, sync bridges supplied by the host application, or a private authenticated service API. This library never imports Django/FastAPI/FastMCP. The optional ASGI adapter is plain ASGI 3. If an application uses a different language, deploy a Python integration service with the SDK and implement the adapter against a private authenticated product API; the product must enforce resource permissions again and authenticate the service. The optional HTTPProductAdapter and HTTPControlAdapter implement a fixed HTTPS [sidecar protocol](sidecar.md).
 
 ## Registration and authentication
 
@@ -20,7 +20,7 @@ ASGI request headers: Authorization: Bearer delegated_token, X-Organization-ID f
 
 ## Write semantics
 
-A Mutation contains namespace, key and fingerprint, bound to service, identity, client, tool, organization and arguments. Store a unique (namespace,key) row in the same transaction as the business mutation. Under transaction lock revalidate membership and authorization; if the same fingerprint was committed return prior result, if different reject Conflict. Execute callback with a transaction-bound context, e.g. dataclasses.replace(context, transaction=tx). Commit both business change and result atomically. No default cache-based writes. If the business operation calls an external system, use a transactional outbox with a downstream idempotency guarantee; this library cannot guarantee exactly-once effects across independent systems. The optional SQLiteIdempotency helper demonstrates a single SQLite transaction; it requires caller BEGIN IMMEDIATE, no commits inside the callback, explicit rollback on error, and does not implement external effects or concurrency across multiple databases.
+A Mutation contains namespace, key and fingerprint, bound to service, identity, client, tool, organization and arguments. Store a unique (namespace,key) row in the same transaction as the business mutation. Under transaction lock revalidate membership and authorization; if the same fingerprint was committed return prior result, if different reject Conflict. Execute callback with a transaction-bound context, e.g. dataclasses.replace(context, transaction=tx). Commit both business change and result atomically. No default cache-based writes. If the business operation calls an external system, use a transactional outbox with a downstream idempotency guarantee; this library cannot guarantee exactly-once effects across independent systems. The optional SQLiteIdempotency helper demonstrates a single SQLite transaction; use its transaction context manager or caller BEGIN IMMEDIATE, no commits inside the callback, explicit rollback on error, and does not implement external effects or concurrency across multiple databases.
 
 ## Optional control plane
 
@@ -45,6 +45,10 @@ Idempotency-Key is a UUID. Other operations: ensure_user with empty payload; lin
 
 Call sdk.capabilities, sdk.list_tools, sdk.call_tool, sdk.catalog and sdk.provision from any host framework; provide raw bearer token and validated request context. No reliance on globals. Async functions can be exposed by any ASGI-capable application or mounted behind a dedicated reverse proxy. Do not mix async event loops with one verifier instance. Framework-specific middleware and ORM implementations are deliberately outside the core. For WSGI-only apps run a separate integration process or use an application-owned async bridge with a persistent loop.
 
+## Runtime safety and configuration
+
+SDKSettings.from_env is an opt-in loader; the core does not read process environment. ASGIApplication has per-process admission limits (64 by default) and total request timeout (30 seconds). These are not distributed rate limits. Configure ingress timeouts and concurrency with your proxy/server. A timeout during a write may be ambiguous; reconcile and retry only with the same idempotency key. A synchronous blocking product adapter can still block the event loop: use async I/O or a product-owned worker/transaction bridge.
+
 ## Deployment checklist
 
 - HTTPS and explicitly allowed Host; default deny browser Origin.
@@ -53,6 +57,6 @@ Call sdk.capabilities, sdk.list_tools, sdk.call_tool, sdk.catalog and sdk.provis
 - Confirm health readiness and public manifest; register product and import reviewed tools in gateway.
 - Activate reviewed tools and configure client publication and user grants in gateway.
 - Test real delegated user JWT, wrong issuer/audience/client, revoked membership, cross-tenant access, control token separation, approval and persistent retries.
-- No mandatory license is selected in this alpha; public source visibility is not an open-source license. Package publication is a separate release decision.
+- The project is licensed under MIT. Package publication is a separate release decision.
 
 References: RFC 8693, RFC 8725, MCP specification 2025-11-25 Streamable HTTP, ASGI 3.0.

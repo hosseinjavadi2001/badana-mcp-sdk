@@ -4,6 +4,7 @@ There is intentionally no in-memory production fallback. A cache or separate DB
 cannot guarantee atomicity with business changes in another database.
 """
 import sqlite3
+from contextlib import contextmanager
 
 from .adapters import Mutation
 from .errors import Conflict, InvalidInput
@@ -11,6 +12,22 @@ from .jsonutil import canonical, strict_loads
 
 
 class SQLiteIdempotency:
+    @staticmethod
+    @contextmanager
+    def transaction(connection: sqlite3.Connection):
+        """Own an immediate write transaction; never nest or commit inside callbacks."""
+        if connection.in_transaction:
+            raise InvalidInput()
+        connection.execute("BEGIN IMMEDIATE")
+        try:
+            yield connection
+            if not connection.in_transaction:
+                raise RuntimeError("Callback ended the transaction")
+            connection.commit()
+        except BaseException:
+            connection.rollback()
+            raise
+
     @staticmethod
     def install(connection: sqlite3.Connection):
         connection.execute("""

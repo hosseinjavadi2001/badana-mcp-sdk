@@ -3,10 +3,11 @@ from .adapters import Capabilities, ControlAdapter, ControlRequest, Mutation, Or
 from .auth import Identity, JWTVerifier, Principal
 from .config import JWTConfig, ProductConfig
 from .core import BadanaSDK, VERSION
+from .settings import SDKSettings
 from .errors import AuthenticationError, Conflict, Forbidden, InvalidInput, SDKError, Unavailable
 
 __version__ = VERSION
 __all__ = ["BadanaSDK","JWTConfig","JWTVerifier","ProductConfig","Identity","Principal",
            "Capabilities","Organization","ProductAdapter","ControlAdapter","ControlRequest",
            "Mutation","ToolContext","SDKError","AuthenticationError","Conflict","Forbidden",
-           "InvalidInput","Unavailable"]
+           "InvalidInput","Unavailable","SDKSettings"]

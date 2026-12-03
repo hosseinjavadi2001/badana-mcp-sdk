@@ -1,7 +1,6 @@
 """RS256 JWT verification and bounded JWKS caching with rotation support."""
 import asyncio
 import base64
-import binascii
 from time import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
