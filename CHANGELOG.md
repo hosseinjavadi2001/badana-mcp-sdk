@@ -1,0 +1,15 @@
+# Changelog
+
+## 0.2.0 (2026-12-03)
+
+- MIT license and SPDX packaging metadata.
+- Hardened JSON, JWT/JWKS, schema and ASGI request handling.
+- Request timeouts, admission limits and separate liveness endpoint.
+- Configurable, HTTPS-authenticated cross-language product sidecar.
+- CLI for local manifest validation and standalone serving.
+- Improved security and integration documentation; package smoke tests.
+
+## 0.1.0
+
+- Initial independent SDK, product and control adapters, signed JWT verification,
+  tools-only MCP transport, manifest and SQLite transaction reference helper.

@@ -9,10 +9,10 @@ TOOL_NAME = re.compile(r"[A-Za-z0-9_.-]{1,128}\Z")
 
 
 def https_url(value: str) -> str:
-    if not isinstance(value, str) or not value.isascii() or any(c.isspace() for c in value) or "\\" in value:
+    if not isinstance(value, str) or not value.isascii() or any(c.isspace() or ord(c) < 33 or ord(c) == 127 for c in value) or "\\" in value:
         raise ValueError("Expected HTTPS URL")
     p = urlsplit(value)
-    if p.scheme != "https" or not p.hostname or p.username or p.password or p.query or p.fragment:
+    if p.scheme != "https" or not p.hostname or p.username is not None or p.password is not None or p.query or p.fragment:
         raise ValueError("Expected HTTPS URL without credentials, query or fragment")
     if p.port == 0:
         raise ValueError("Invalid port")
@@ -44,7 +44,7 @@ class ProductConfig:
             raise ValueError("Invalid product or service slug")
         if not nonempty(self.product_name, 200) or type(self.requires_organization) is not bool:
             raise ValueError("Invalid product metadata")
-        routes = [path(self.mcp_path), path(self.capabilities_path), "/health/ready",
+        routes = [path(self.mcp_path), path(self.capabilities_path), "/health/ready", "/health/live",
                   "/api/mcp/manifest/", "/api/badana/v1/catalog/", "/api/badana/v1/provisioning/"]
         if len(set(routes)) != len(routes):
             raise ValueError("Routes must be distinct")

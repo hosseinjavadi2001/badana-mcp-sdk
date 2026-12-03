@@ -1,5 +1,6 @@
 """The integration core can be called from any framework or transport."""
 from dataclasses import replace
+from copy import deepcopy
 from time import time
 import logging
 from uuid import UUID, uuid4
@@ -11,7 +12,7 @@ from .errors import AuthenticationError, Forbidden, InvalidInput, SDKError, Unav
 from .jsonutil import canonical, check_arguments, fingerprint
 from .tools import ToolRegistry
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 logger = logging.getLogger("badana_mcp.audit")
 
 
@@ -60,7 +61,7 @@ def safe_result(value, max_bytes):
     try:
         if len(canonical(value)) > max_bytes:
             raise Unavailable()
-        return value
+        return deepcopy(value)
     except (TypeError, ValueError, RecursionError) as exc:
         raise Unavailable() from exc
 
@@ -95,6 +96,7 @@ class BadanaSDK:
                 raise ValueError("Control verifier must use separate clients and known machine subjects")
         self.registry = ToolRegistry(config.product_slug)
         self.tool = self.registry.tool
+        self.register_tool = self.registry.register
 
     def manifest(self):
         c = self.config
@@ -123,10 +125,15 @@ class BadanaSDK:
 
     async def _user(self, principal):
         self._live(principal)
-        user = await self.adapter.resolve_user(principal.identity)
-        if user is None:
-            raise Forbidden()
-        return user, valid_capabilities(await self.adapter.capabilities(user))
+        try:
+            user = await self.adapter.resolve_user(principal.identity)
+            if user is None:
+                raise Forbidden()
+            return user, valid_capabilities(await self.adapter.capabilities(user))
+        except SDKError:
+            raise
+        except Exception as exc:
+            raise Unavailable() from exc
 
     async def capabilities(self, token):
         principal = await self.authenticate(token)
@@ -178,23 +185,26 @@ class BadanaSDK:
                     raise InvalidInput()
             except (TypeError, ValueError, RecursionError) as exc:
                 raise InvalidInput() from exc
+            arguments = deepcopy(arguments)
             tool.validate(arguments)
             user, caps = await self._user(principal)
             org = self._organization(caps, organization)
             if not tool.permissions <= (org.permissions if org else caps.permissions):
                 raise Forbidden()
+            if tool.read_only and idempotency_key is not None:
+                raise InvalidInput()
             key = None if tool.read_only else idempotency(idempotency_key)
             context = ToolContext(principal, user, org, rid, key)
-            if await self.adapter.authorize(context, tool.name, arguments) is not True:
+            if await self.adapter.authorize(context, tool.name, deepcopy(arguments)) is not True:
                 raise Forbidden()
             self._live(principal)
             async def execute(ctx):
                 if (not isinstance(ctx, ToolContext) or replace(ctx, transaction=None) != context):
                     raise Forbidden()
                 self._live(principal)
-                if await self.adapter.authorize(ctx, tool.name, arguments) is not True:
+                if await self.adapter.authorize(ctx, tool.name, deepcopy(arguments)) is not True:
                     raise Forbidden()
-                return safe_result(await tool.handler(ctx, **arguments), self.max_bytes)
+                return safe_result(await tool.handler(ctx, **deepcopy(arguments)), self.max_bytes)
             if tool.read_only:
                 result = await execute(context)
             else:
@@ -214,7 +224,12 @@ class BadanaSDK:
 
     async def catalog(self, token):
         principal = await self.authenticate(token, control=True)
-        result = await self.control_adapter.catalog(principal)
+        try:
+            result = await self.control_adapter.catalog(principal)
+        except SDKError:
+            raise
+        except Exception as exc:
+            raise Unavailable() from exc
         self._live(principal)
         # Reconstruct the contract; never pass arbitrary product fields or secrets.
         if not isinstance(result, dict) or not isinstance(result.get("organizations"), list):
@@ -245,6 +260,12 @@ class BadanaSDK:
         key = request_id(idempotency_key) if idempotency_key is not None else None
         if key is None or not isinstance(body,dict) or set(body) != {"operation","identity","payload","actor"}:
             raise InvalidInput()
+        try:
+            if len(canonical(body)) > self.max_bytes:
+                raise InvalidInput()
+        except (ValueError, TypeError, RecursionError) as exc:
+            raise InvalidInput() from exc
+        body = deepcopy(body)
         op, identity, payload, actor = (body[x] for x in ("operation","identity","payload","actor"))
         shapes = {"ensure_user":set(),"link_user":{"local_user_id"},"set_membership":{"organization_id","role"}}
         if (not isinstance(op,str) or op not in shapes or not isinstance(payload,dict) or set(payload) != shapes[op]
