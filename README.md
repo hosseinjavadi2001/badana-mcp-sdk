@@ -2,7 +2,7 @@
 
 Framework-independent Python SDK for secure product integration with an MCP gateway, including DanaPol. Use the same core from an existing application, an ASGI server, or a separately deployed Python integration service. No Django, FastAPI, FastMCP, ORM, or product database is required.
 
-**Status:** alpha (0.2.0), Python 3.11+. Open source under the [MIT License](LICENSE). PyPI publication is pending; this is not yet a production-certified integration.
+**Status:** alpha (0.2.0), Python 3.11+. Open source under the [MIT License](LICENSE). PyPI publication is managed through the [release procedure](docs/release.md); this is not yet a production-certified integration.
 
 ## Install from source
 
