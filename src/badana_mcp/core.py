@@ -12,7 +12,7 @@ from .errors import AuthenticationError, Forbidden, InvalidInput, SDKError, Unav
 from .jsonutil import canonical, check_arguments, fingerprint
 from .tools import ToolRegistry
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 logger = logging.getLogger("badana_mcp.audit")
 
 

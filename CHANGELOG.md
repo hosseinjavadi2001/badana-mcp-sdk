@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1 (2026-12-03)
+
+- Refresh the published project description with the expanded README, PyPI installation instructions and documentation links.
+- Use absolute repository links and a portable architecture diagram for PyPI rendering.
+- Keep package metadata, runtime version and CI aligned. No business logic changes.
+
 ## 0.2.0 (2026-12-03)
 
 - MIT license and SPDX packaging metadata.
