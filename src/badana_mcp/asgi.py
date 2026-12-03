@@ -4,6 +4,7 @@ The core has no dependency on this module or any web framework. The transport
 implements the tools-only 2025 Streamable HTTP profile, with JSON responses.
 """
 from collections.abc import Iterable
+import asyncio
 import logging
 import re
 
@@ -73,7 +74,8 @@ def rpc_error(id_, code, message):
 
 class ASGIApplication:
     def __init__(self, sdk: BadanaSDK, *, allowed_hosts: Iterable[str],
-                 allowed_origins: Iterable[str] = ()):
+                 allowed_origins: Iterable[str] = (), request_timeout: float = 30,
+                 max_concurrency: int = 64):
         if isinstance(allowed_hosts,str) or isinstance(allowed_origins,str):
             raise ValueError("Provide collections, not strings")
         self.allowed_hosts = frozenset(h.lower() for h in allowed_hosts)
@@ -86,6 +88,13 @@ class ASGIApplication:
             https_url(origin)
             if urlsplit(origin).path:
                 raise ValueError("Origins must not contain paths")
+        if type(max_concurrency) is not int or not 1 <= max_concurrency <= 4096:
+            raise ValueError("Invalid max_concurrency")
+        if type(request_timeout) not in (int,float) or not 0 < request_timeout <= 300:
+            raise ValueError("Invalid request_timeout")
+        self.request_timeout = request_timeout
+        self.max_concurrency = max_concurrency
+        self._inflight = 0
         self.sdk = sdk
         self.sdk.registry.freeze()
 
@@ -103,26 +112,43 @@ class ASGIApplication:
             if scope["type"] == "websocket":
                 await send({"type":"websocket.close","code":1008})
             return
+        if self._inflight >= self.max_concurrency:
+            await response(send,503,{"error":"busy"},[(b"retry-after",b"1")])
+            return
+        self._inflight += 1
+        started = False
+
+        async def tracked_send(event):
+            nonlocal started
+            if event["type"] == "http.response.start":
+                started = True
+            await send(event)
+
         try:
             req = Request(scope)
             host, origin = req.header("host"), req.header("origin")
             if not host or host.lower() not in self.allowed_hosts or (origin is not None and origin not in self.allowed_origins):
                 await response(send,403,{"error":"forbidden"})
                 return
-            await self.dispatch(req, receive, send)
+            async with asyncio.timeout(self.request_timeout):
+                await self.dispatch(req, receive, tracked_send)
         except SDKError as exc:
             headers = [(b"www-authenticate",b'Bearer')] if exc.status == 401 else []
-            await response(send,exc.status,{"error":exc.code,"message":exc.public_message},headers)
+            if not started:
+                await response(send,exc.status,{"error":exc.code,"message":exc.public_message},headers)
         except Exception:
             # Do not log request, token, body or exception text from a product adapter.
             logger.error("SDK transport failed")
-            await response(send,503,{"error":"unavailable","message":"Service unavailable."})
+            if not started:
+                await response(send,503,{"error":"unavailable","message":"Service unavailable."})
+        finally:
+            self._inflight -= 1
 
     async def dispatch(self, req, receive, send):
         sdk = self.sdk
         route, method = req.scope["path"], req.scope["method"]
         c = sdk.config
-        get_routes = ("/health/ready","/api/mcp/manifest/",c.capabilities_path,"/api/badana/v1/catalog/")
+        get_routes = ("/health/live","/health/ready","/api/mcp/manifest/",c.capabilities_path,"/api/badana/v1/catalog/")
         post_routes = (c.mcp_path,"/api/badana/v1/provisioning/")
         if route not in get_routes + post_routes:
             await response(send,404,{"error":"not_found"})
@@ -131,7 +157,9 @@ class ASGIApplication:
             await response(send,405,{"error":"method_not_allowed"},
                            [(b"allow",b"GET" if route in get_routes else b"POST")])
             return
-        if route == "/health/ready":
+        if route == "/health/live":
+            await response(send,200,{"status":"ok"})
+        elif route == "/health/ready":
             ready = await sdk.adapter.ready()
             await response(send,200 if ready is True else 503,{"status":"ok" if ready is True else "unavailable"})
         elif route == "/api/mcp/manifest/":
@@ -159,7 +187,7 @@ class ASGIApplication:
             await response(send,400,{"error":"unsupported_protocol_version"})
             return
         accept = req.header("accept") or ""
-        if "application/json" not in accept.lower():
+        if not any(part.split(";",1)[0].strip().lower() == "application/json" for part in accept.split(",")):
             await response(send,406,{"error":"json_response_required"})
             return
         try:

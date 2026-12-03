@@ -2,7 +2,7 @@
 
 Framework-independent Python SDK for secure product integration with an MCP gateway, including DanaPol. Use the same core from an existing application, an ASGI server, or a separately deployed Python integration service. No Django, FastAPI, FastMCP, ORM, or product database is required.
 
-**Status:** alpha (0.1.0), Python 3.11+. This repository is publicly readable; package publication and license selection are pending. It is not yet a production-certified integration.
+**Status:** alpha (0.2.0), Python 3.11+. Open source under the [MIT License](LICENSE). PyPI publication is pending; this is not yet a production-certified integration.
 
 ## Install from source
 
@@ -74,6 +74,7 @@ Deploy behind HTTPS; configure exact Host and optional Origin allowlists. Do not
 
 | Endpoint | Authentication | Purpose |
 | --- | --- | --- |
+| GET /health/live | Public | Process liveness |
 | GET /health/ready | Public | Adapter readiness |
 | GET /api/mcp/manifest/ | Public | Non-secret versioned service/tool definitions |
 | GET /api/mcp/capabilities/ | Delegated user JWT | Current product permission discovery |
@@ -82,6 +83,24 @@ Deploy behind HTTPS; configure exact Host and optional Origin allowlists. Do not
 | POST /api/badana/v1/provisioning/ | Dedicated machine JWT | Product user provisioning |
 
 Management endpoints fail closed unless explicitly configured. The SDK supports the 2025 tools-only Streamable HTTP profile used by the current DanaPol gateway (2025-11-25, 2025-06-18, 2025-03-26). It is not a full implementation of MCP resources, prompts, sampling, SSE, session storage, the 2026 protocol revision, or public OAuth authorization-server discovery. Those are not required for this internal delegated-token integration.
+
+## CLI and cross-language integration
+
+```bash
+badana-mcp --version
+badana-mcp check --sdk examples.standalone:sdk
+badana-mcp manifest --sdk examples.standalone:sdk
+```
+
+These commands load trusted local Python code, validate its public manifest and do not claim live connectivity. Set the example's environment variables first. For Java, Node.js, .NET or other languages, the optional plain-Python sidecar uses a fixed HTTPS backend API, dedicated machine credentials, reviewed local tool definitions, and optional mutual TLS.
+
+```bash
+# Configure the environment using examples/sidecar.env.example as a guide.
+badana-mcp check --sidecar examples/sidecar.toml
+badana-mcp serve --sidecar examples/sidecar.toml --host 127.0.0.1 --port 8000
+```
+
+See [sidecar protocol](docs/sidecar.md) for the backend contract and trust boundaries. Write and management operations are opt-in. The product owns authorization and idempotency.
 
 ## Security model
 
@@ -95,7 +114,7 @@ Management endpoints fail closed unless explicitly configured. The SDK supports 
 - Configure TLS, egress policy, service-account privileges, timeouts, rate limits and log retention at deployment. Bearer JWT can be replayed until expiry; local permission checks help revocation but do not replace sender authentication.
 - Audit logger emits identity, operation, request ID, result status and organization, not tokens, arguments or exception details.
 
-See [integration contract](docs/integration.md) for precise SDK interfaces, scope names, provisioning and idempotency requirements, and supported limitations.
+See [CHANGELOG](CHANGELOG.md), [security policy](SECURITY.md), and [integration contract](docs/integration.md) for precise SDK interfaces, scope names, provisioning and idempotency requirements, and supported limitations.
 
 ## Development
 

@@ -4,12 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "badana-mcp-sdk"
-version = "0.1.0"
+version = "0.2.0"
 description = "Framework-independent Python SDK for secure MCP product integrations"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["mcp", "oauth2", "keycloak", "multi-tenant", "sdk"]
 requires-python = ">=3.11"
 dependencies = [
-  "PyJWT[crypto]>=2.10.1,<3",
+  "PyJWT[crypto]>=2.15.1,<3",
   "httpx>=0.28,<1",
   "jsonschema>=4.23,<5",
 ]
@@ -25,6 +28,9 @@ classifiers = [
 [project.optional-dependencies]
 serve = ["uvicorn>=0.34,<1"]
 test = ["pytest>=8,<10", "pytest-asyncio>=0.25,<2", "mcp>=1.30,<2", "uvicorn>=0.34,<1", "build>=1.2,<2"]
+
+[project.scripts]
+badana-mcp = "badana_mcp.cli:main"
 
 [project.urls]
 Repository = "https://github.com/hosseinjavadi2001/badana-mcp-sdk"

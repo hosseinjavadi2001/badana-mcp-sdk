@@ -1,0 +1,15 @@
+# Reviewed product tools, not discovered from arbitrary external URLs.
+[[tools]]
+name = "list_projects"
+description = "List accessible projects in the selected organization."
+permissions = ["projects.view"]
+read_only = true
+
+[tools.input_schema]
+type = "object"
+additionalProperties = false
+
+[tools.input_schema.properties.limit]
+type = "integer"
+minimum = 1
+maximum = 100

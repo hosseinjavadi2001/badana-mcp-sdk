@@ -6,14 +6,14 @@ import types
 from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
 from collections.abc import Callable
 
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, FormatChecker
 from referencing import Registry
 from .config import TOOL_NAME
 from .jsonutil import canonical, reserved
 from .errors import InvalidInput
 
 
-def permissions(values):
+def permission_names(values):
     if isinstance(values, str):
         raise ValueError("Permissions must be a collection")
     result = frozenset(values)
@@ -68,7 +68,7 @@ def validate_schema(schema):
     if any(reserved(k) for k in schema.get("properties", {})):
         raise ValueError("Reserved tool argument")
     Draft202012Validator.check_schema(schema)
-    return Draft202012Validator(deepcopy(schema), registry=Registry())
+    return Draft202012Validator(deepcopy(schema), registry=Registry(), format_checker=FormatChecker())
 
 
 @dataclass(frozen=True)
@@ -118,11 +118,16 @@ class ToolRegistry:
                     or not isinstance(desc, str) or not desc.strip() or len(desc) > 8000
                     or type(read_only) is not bool or not inspect.iscoroutinefunction(handler)):
                 raise ValueError("Invalid, duplicate or non-async tool")
-            perms = globals()["permissions"](permissions)
+            perms = permission_names(permissions)
             validator = validate_schema(infer_schema(handler) if input_schema is None else input_schema)
             self._tools[n] = Tool(n, desc, read_only, perms, validator, handler)
             return handler
         return decorate
+
+    def register(self, *, name, description, permissions, read_only, input_schema, handler):
+        """Register a dynamically constructed handler with explicit schema."""
+        return self.tool(name=name, description=description, permissions=permissions,
+                         read_only=read_only, input_schema=input_schema)(handler)
 
     def get(self, name):
         return self._tools.get(name) if isinstance(name, str) else None

@@ -1,5 +1,7 @@
 """RS256 JWT verification and bounded JWKS caching with rotation support."""
 import asyncio
+import base64
+from time import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from time import monotonic
@@ -63,7 +65,8 @@ class JWTVerifier:
                 raise AuthenticationError()
             self._last_attempt = now
             try:
-                document = await self._loader()
+                async with asyncio.timeout(8):
+                    document = await self._loader()
                 entries = document["keys"]
                 if not isinstance(entries, list) or not 1 <= len(entries) <= 100:
                     raise AuthenticationError()
@@ -79,7 +82,7 @@ class JWTVerifier:
                     if not nonempty(key_id) or key_id in keys or "d" in entry:
                         raise AuthenticationError()
                     key = jwt.PyJWK.from_dict(entry, algorithm="RS256").key
-                    if key.key_size < 2048:
+                    if not 2048 <= key.key_size <= 8192:
                         raise AuthenticationError()
                     keys[key_id] = key
                 if not keys:
@@ -99,9 +102,19 @@ class JWTVerifier:
         try:
             if not isinstance(token, str) or not token.isascii() or len(token) > MAX_TOKEN_BYTES:
                 raise AuthenticationError()
+            # Reject duplicate claim/header members before JOSE verification. Never
+            # select issuer, key URL or algorithm from unverified token data.
+            parts = token.split(".")
+            if len(parts) != 3:
+                raise AuthenticationError()
+            for part in parts[:2]:
+                value = strict_loads(base64.b64decode(part + "=" * (-len(part) % 4),
+                                                     altchars=b"-_", validate=True))
+                if not isinstance(value, dict):
+                    raise AuthenticationError()
             header = jwt.get_unverified_header(token)
             kid = header.get("kid")
-            if header.get("alg") != "RS256" or not nonempty(kid) or header.get("crit"):
+            if header.get("alg") != "RS256" or not nonempty(kid) or header.get("crit") or header.get("b64") is False:
                 raise AuthenticationError()
             key = await self._key(kid)
             claims = jwt.decode(token, key, algorithms=["RS256"], issuer=c.issuer,
@@ -112,6 +125,7 @@ class JWTVerifier:
                     or not isinstance(azp, str) or azp not in c.allowed_clients
                     or claims["typ"] != "Bearer" or not isinstance(claims["scope"], str)
                     or type(claims["iat"]) is not int or type(claims["exp"]) is not int
+                    or claims["exp"] <= time()
                     or not 0 < claims["exp"] - claims["iat"] <= c.max_lifetime
                     or ("nbf" in claims and type(claims["nbf"]) is not int)
                     or (c.allowed_subjects is not None and sub not in c.allowed_subjects)):
