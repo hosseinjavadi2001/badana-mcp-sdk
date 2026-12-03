@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- Add ProductLinkClient for server-authenticated, product-initiated DanaPol account connection and trusted manifest synchronization.
+- Preserve the existing MCP token, tool and adapter contract. No automatic authorization or password handling.
+
 ## 0.2.1 (2026-12-03)
 
 - Refresh the published project description with the expanded README, PyPI installation instructions and documentation links.
