@@ -60,3 +60,14 @@ SDKSettings.from_env is an opt-in loader; the core does not read process environ
 - The project is licensed under MIT. Package publication is a separate release decision.
 
 References: RFC 8693, RFC 8725, MCP specification 2025-11-25 Streamable HTTP, ASGI 3.0.
+
+## Product-initiated connection (0.3.0)
+
+The optional synchronous `ProductLinkClient(origin, client_id, product_secret)` is framework-independent. Use it only from a backend with an authenticated local session. The origin is the exact HTTPS DanaPol dashboard/broker origin, not the MCP gateway URL. The public PKCE client ID and separate 256-bit product trust secret are generated in DanaPol's operator dashboard. Never expose the secret to browsers or use it as an OAuth client secret. 
+
+1. On deployment, call `sync_manifest()` to have DanaPol fetch the explicitly configured product origin. First connection also triggers initial discovery if the service is absent. New or changed tools remain inactive pending operator review.
+2. Generate a fresh random OAuth state and S256 verifier/challenge, persist the state hash and verifier bound to the currently authenticated immutable local user ID, with a five-minute expiry. Call `start(local_subject=str(user.id), display_name=..., redirect_uri=..., state=..., code_challenge=...)`. Only send the returned handoff URL to the browser. Do not send passwords, national IDs, or product session tokens.
+3. The user reviews the connection; Keycloak authenticates using the DanaPol OIDC broker and returns to the exact registered product callback. Consume the local one-time state and exchange the code with the original verifier. Independently validate the Keycloak token signature, issuer, exclusive resource audience, client, scope and expiration as before.
+4. Call `complete(local_subject=..., state=..., keycloak_subject=verified_sub, issuer=verified_issuer)`. Persist the local identity link only if this succeeds; then use the existing enrollment endpoint to obtain a product-scoped grant. Never reassign existing or inactive mappings. Existing MCP authorization remains authoritative.
+
+The SDK never creates users or sessions by itself. DanaPol and Keycloak handle their central identity/session; the product retains its own user and permissions. Do not link users across products by matching names/emails. Async applications should call the synchronous client in a bounded thread executor or adapt its authenticated HTTP contract.

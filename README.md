@@ -209,3 +209,7 @@ No real service credentials are required by the tests. CI tests Python 3.11, 3.1
 ## License
 
 Released under the [MIT License](https://github.com/hosseinjavadi2001/badana-mcp-sdk/blob/main/LICENSE). Commercial and non-commercial use, modification, and redistribution are permitted subject to the license terms.
+
+## Product-initiated connection (DanaPol)
+
+Use the new `ProductLinkClient` on your backend after authenticating the user in your own application. It triggers trusted manifest discovery, returns a one-time browser handoff and verifies the federated identity after your OAuth callback. See the [integration contract](https://github.com/hosseinjavadi2001/badana-mcp-sdk/blob/main/docs/integration.md). No user password is sent to DanaPol. Requires a DanaPol deployment with the product broker enabled.
