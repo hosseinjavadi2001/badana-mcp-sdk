@@ -7,6 +7,7 @@ import os
 
 from badana_mcp import BadanaSDK, Capabilities, JWTConfig, JWTVerifier, Organization, ProductAdapter, ProductConfig
 from badana_mcp.asgi import ASGIApplication
+from badana_mcp.gateway import GatewayProofVerifier
 
 
 class ExampleProduct(ProductAdapter):
@@ -38,4 +39,6 @@ async def list_projects(context, limit: int = 10):
     return {"projects":[{"id":"p1","name":"Sample project"}][:max(0,min(limit,100))]}
 
 
-app = ASGIApplication(sdk,allowed_hosts=os.environ.get("EXAMPLE_HOSTS","127.0.0.1:8000,localhost:8000").split(","))
+app = ASGIApplication(sdk,allowed_hosts=os.environ.get("EXAMPLE_HOSTS","127.0.0.1:8000,localhost:8000").split(","),
+    gateway_proof=GatewayProofVerifier(issuer=os.environ["BADANA_GATEWAY_PROOF_ISSUER"],
+        audience=os.environ["BADANA_PRODUCT_ORIGIN"],public_keys=os.environ["BADANA_GATEWAY_PUBLIC_KEY"]))

@@ -13,3 +13,7 @@ Security boundaries:
 - Use application-level and ingress rate limits; per-process SDK admission limits are not a distributed limiter.
 
 Keep dependencies updated and report the exact SDK version and minimal non-secret reproduction.
+
+## Gateway proof (0.4.0)
+
+Configure the product with the exact gateway issuer, exact HTTPS product origin and one to three trusted RSA public PEM keys. Keep the private key in the gateway's secret store, never in the SDK, provider or public repository. All protected HTTP endpoints reject missing/invalid proofs before returning metadata or business data. A delegated bearer token alone is insufficient. The signed JWT is distinct from user OAuth, with header typ `badana-gateway-proof+jwt`, a maximum 30-second lifetime, exact audience/method/target, SHA-256 of the JSON array of authorization, x-organization-id, x-request-id, idempotency-key, content-type and mcp-protocol-version headers (empty string if absent), and SHA-256 of raw body. The gateway must construct the proof after request serialization. Use HTTPS and do not log proofs or tokens. Exact captured requests can still be replayed during the short validity window; use private ingress/mTLS and durable mutation idempotency for higher assurance. SDK is not a distributed rate limiter. Deploy the signing gateway first, then upgrade products; configure the new public key before rotating the signer. Core APIs are local trusted-process calls and do not enforce HTTP proof themselves.

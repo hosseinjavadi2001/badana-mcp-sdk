@@ -11,6 +11,7 @@ import re
 from .core import BadanaSDK, VERSION
 from .errors import AuthenticationError, InvalidInput, SDKError
 from .jsonutil import canonical, strict_loads
+from .gateway import GatewayProofVerifier, HEADER
 
 logger = logging.getLogger(__name__)
 SUPPORTED_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
@@ -75,7 +76,10 @@ def rpc_error(id_, code, message):
 class ASGIApplication:
     def __init__(self, sdk: BadanaSDK, *, allowed_hosts: Iterable[str],
                  allowed_origins: Iterable[str] = (), request_timeout: float = 30,
-                 max_concurrency: int = 64):
+                 max_concurrency: int = 64, gateway_proof: GatewayProofVerifier):
+        if not isinstance(gateway_proof, GatewayProofVerifier):
+            raise ValueError("A pinned gateway proof verifier is required")
+        self.gateway_proof = gateway_proof
         if isinstance(allowed_hosts,str) or isinstance(allowed_origins,str):
             raise ValueError("Provide collections, not strings")
         self.allowed_hosts = frozenset(h.lower() for h in allowed_hosts)
@@ -131,6 +135,40 @@ class ASGIApplication:
                 await response(send,403,{"error":"forbidden"})
                 return
             async with asyncio.timeout(self.request_timeout):
+                # Health is deliberately minimal and public. Every product data
+                # or metadata route requires proof from the trusted gateway.
+                c = self.sdk.config
+                protected = ("/api/mcp/manifest/", c.capabilities_path, c.mcp_path,
+                             "/api/badana/v1/catalog/", "/api/badana/v1/provisioning/")
+                if scope["path"] in protected:
+                    # GET/POST are the only supported protocol methods. The
+                    # transport will return 405 for unsupported methods.
+                    if scope["method"] in ("GET", "POST"):
+                        raw = scope.get("raw_path") or scope["path"].encode("ascii")
+                        query = scope.get("query_string", b"")
+                        target = (raw + (b"?" + query if query else b"")).decode("ascii")
+                        expected = self.gateway_proof.verify(req.header(HEADER), method=scope["method"],
+                                                             target=target, header=req.header)
+                        body = bytearray()
+                        while True:
+                            event = await receive()
+                            if event["type"] != "http.request":
+                                raise InvalidInput()
+                            body.extend(event.get("body", b""))
+                            if len(body) > self.sdk.max_bytes:
+                                raise InvalidInput()
+                            if not event.get("more_body", False):
+                                break
+                        self.gateway_proof.verify_body(expected, body)
+                        delivered = False
+                        async def verified_receive():
+                            nonlocal delivered
+                            if delivered:
+                                return await receive()
+                            delivered = True
+                            return {"type":"http.request","body":bytes(body),"more_body":False}
+                        await self.dispatch(req, verified_receive, tracked_send)
+                        return
                 await self.dispatch(req, receive, tracked_send)
         except SDKError as exc:
             headers = [(b"www-authenticate",b'Bearer')] if exc.status == 401 else []

@@ -10,6 +10,7 @@ import tomllib
 
 from .auth import JWTVerifier
 from .asgi import ASGIApplication
+from .gateway import GatewayProofVerifier
 from .core import BadanaSDK, VERSION
 from .settings import SDKSettings, boolean, required
 from .sidecar import BackendClient, HTTPControlAdapter, HTTPProductAdapter
@@ -105,7 +106,10 @@ def main(argv=None):
             hosts = args.allowed_host or (settings.allowed_hosts if settings else None)
             if not hosts:
                 raise ValueError("Explicit --allowed-host required")
-            app = ASGIApplication(sdk,allowed_hosts=hosts)
+            proof = GatewayProofVerifier(issuer=required(os.environ,"BADANA_GATEWAY_PROOF_ISSUER"),
+                audience=required(os.environ,"BADANA_PRODUCT_ORIGIN"),
+                public_keys=required(os.environ,"BADANA_GATEWAY_PUBLIC_KEY"))
+            app = ASGIApplication(sdk,allowed_hosts=hosts,gateway_proof=proof)
             uvicorn.run(app,host=args.host,port=args.port,proxy_headers=False)
         return 0
     except Exception:
