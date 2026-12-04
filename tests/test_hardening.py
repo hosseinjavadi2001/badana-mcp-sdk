@@ -36,7 +36,7 @@ def test_json_and_transaction_rollback():
     conn.close()
 
 
-async def test_asgi_timeout_and_admission(demo):
+async def test_asgi_timeout_and_admission(demo, signing_key):
     sdk,adapter,_,_=demo
     entered=asyncio.Event()
     release=asyncio.Event()
@@ -45,7 +45,8 @@ async def test_asgi_timeout_and_admission(demo):
         await release.wait()
         return True
     adapter.ready=ready
-    app=ASGIApplication(sdk,allowed_hosts=["product.example"],request_timeout=0.1,max_concurrency=1)
+    from test_asgi import verifier
+    app=ASGIApplication(sdk,allowed_hosts=["product.example"],request_timeout=0.1,max_concurrency=1,gateway_proof=verifier(signing_key))
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url="https://product.example") as client:
         first=asyncio.create_task(client.get("/health/ready"))
         await entered.wait()
