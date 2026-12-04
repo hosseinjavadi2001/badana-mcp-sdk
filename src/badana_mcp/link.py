@@ -91,7 +91,7 @@ class ProductLinkClient:
             raise Unavailable()
         return result
 
-    def start(self, *, local_subject, redirect_uri, state, code_challenge, display_name=""):
+    def start(self, *, local_subject, mobile, redirect_uri, state, code_challenge, display_name=""):
         """Create a short-lived browser handoff for an already authenticated local user.
 
         The application must generate and persist its own one-time OAuth state
@@ -100,12 +100,13 @@ class ProductLinkClient:
         _text(local_subject, 255)
         if any(c.isspace() for c in local_subject):
             raise InvalidInput()
+        _text(mobile, 40)
         _text(display_name, 200, empty=True)
         _https(redirect_uri)
         if (not isinstance(state, str) or not _STATE.fullmatch(state)
                 or not isinstance(code_challenge, str) or not _OPAQUE.fullmatch(code_challenge)):
             raise InvalidInput()
-        result = self._post("start", {"local_subject":local_subject, "display_name":display_name,
+        result = self._post("start", {"local_subject":local_subject, "mobile":mobile, "display_name":display_name,
                             "redirect_uri":redirect_uri, "state":state, "code_challenge":code_challenge})
         url = result.get("handoff_url")
         prefix = self.origin + "/connect/handoff/#"
@@ -132,3 +133,21 @@ class ProductLinkClient:
                 or result.get("status") != "linked"):
             raise Unavailable()
         return keycloak_subject
+
+
+    def bind_existing_mobile(self, *, local_subject, mobile, keycloak_subject):
+        """Backfill an already linked account using authenticated backend data.
+
+        This does not create a new identity, issue a token or grant permissions.
+        The gateway verifies that the local/central subject pair already exists.
+        """
+        _text(local_subject, 255)
+        if any(c.isspace() for c in local_subject):
+            raise InvalidInput()
+        _text(mobile, 40)
+        _text(keycloak_subject, 255)
+        result = self._post("bind-mobile", {"local_subject":local_subject,
+                            "mobile":mobile, "keycloak_subject":keycloak_subject})
+        if result.get("status") != "bound":
+            raise Unavailable()
+        return True

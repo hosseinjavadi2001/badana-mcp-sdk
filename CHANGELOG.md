@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- ProductLinkClient.start requires the authenticated product account's mobile for durable cross-product identity mapping.
+- Add authenticated, idempotent bind_existing_mobile for already completed legacy links. No product login policy changes.
+- Preserve the signed product transport introduced in 0.4.0.
+
 ## 0.4.0
 
 - Require pinned RS256 gateway proof on all protected ASGI endpoints, including private manifest; no unauthenticated fallback.

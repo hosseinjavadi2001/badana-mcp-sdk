@@ -71,3 +71,8 @@ The optional synchronous `ProductLinkClient(origin, client_id, product_secret)` 
 4. Call `complete(local_subject=..., state=..., keycloak_subject=verified_sub, issuer=verified_issuer)`. Persist the local identity link only if this succeeds; then use the existing enrollment endpoint to obtain a product-scoped grant. Never reassign existing or inactive mappings. Existing MCP authorization remains authoritative.
 
 The SDK never creates users or sessions by itself. DanaPol and Keycloak handle their central identity/session; the product retains its own user and permissions. Do not link users across products by matching names/emails. Async applications should call the synchronous client in a bounded thread executor or adapt its authenticated HTTP contract.
+
+
+## Shared mobile identity (0.5.0)
+
+Call start with the local account's mobile from the trusted backend, never the request body or a chatbot. DanaPol normalizes the number and resolves the existing central identity regardless of session state. The product owns authentication and data accuracy. An existing account with a different stored identity or phone is rejected for reconciliation. Before onboarding another product, backfill the old local mappings using bind_existing_mobile(local_subject=..., mobile=..., keycloak_subject=...). This does not create links or permissions. Do not log request payloads containing mobile numbers.

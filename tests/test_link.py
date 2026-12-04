@@ -31,19 +31,23 @@ def test_authenticated_handoff_and_sync(monkeypatch):
         body = json.loads(req.content)
         assert SECRET not in req.content.decode()
         if req.url.path.endswith("/start/"):
-            assert body == {"local_subject":"42", "display_name":"User", "redirect_uri":REDIRECT,
+            assert body == {"local_subject":"42", "mobile":"09120000000", "display_name":"User", "redirect_uri":REDIRECT,
                             "state":STATE, "code_challenge":CHALLENGE}
             return httpx.Response(201, json={"handoff_url":ORIGIN+"/connect/handoff/#"+"t"*43})
         if req.url.path.endswith("/complete/"):
             assert body == {"local_subject":"42", "state":STATE, "keycloak_subject":"central"}
             return httpx.Response(200, json={"issuer":ISSUER,"subject":"central","status":"linked"})
+        if req.url.path.endswith("/bind-mobile/"):
+            assert body == {"local_subject":"42","mobile":"09120000000","keycloak_subject":"central"}
+            return httpx.Response(200,json={"status":"bound"})
         assert req.url.path.endswith("/manifest/") and body == {}
         return httpx.Response(200,json={"service":"danaro-erp","active":False,"added":["get"],"changed":[],"removed":[]})
     install(monkeypatch, handle)
     client = ProductLinkClient(ORIGIN, CLIENT, SECRET)
     assert SECRET not in repr(client)
     assert client.sync_manifest()["added"] == ["get"]
-    assert client.start(local_subject="42", display_name="User", redirect_uri=REDIRECT,
+    assert client.bind_existing_mobile(local_subject="42",mobile="09120000000",keycloak_subject="central")
+    assert client.start(local_subject="42", mobile="09120000000", display_name="User", redirect_uri=REDIRECT,
                         state=STATE, code_challenge=CHALLENGE).endswith("t"*43)
     assert client.complete(local_subject="42", state=STATE, keycloak_subject="central", issuer=ISSUER) == "central"
 
@@ -58,7 +62,7 @@ def test_invalid_origin(url):
 def test_untrusted_handoff_url(monkeypatch, url):
     install(monkeypatch, lambda req: httpx.Response(201,json={"handoff_url":url}))
     with pytest.raises(Unavailable):
-        ProductLinkClient(ORIGIN, CLIENT, SECRET).start(local_subject="42", redirect_uri=REDIRECT,
+        ProductLinkClient(ORIGIN, CLIENT, SECRET).start(local_subject="42", mobile="09120000000", redirect_uri=REDIRECT,
                                                         state=STATE, code_challenge=CHALLENGE)
 
 
@@ -80,3 +84,12 @@ def test_denial(monkeypatch):
     install(monkeypatch, lambda req: httpx.Response(403,json={"error":"not_allowed"}))
     with pytest.raises(Forbidden):
         ProductLinkClient(ORIGIN, CLIENT, SECRET).sync_manifest()
+
+
+def test_empty_mobile_rejected_before_network(monkeypatch):
+    def never(req):
+        pytest.fail("Invalid assertion reached the network")
+    install(monkeypatch,never)
+    with pytest.raises(InvalidInput):
+        ProductLinkClient(ORIGIN,CLIENT,SECRET).start(local_subject="42",mobile="",
+            redirect_uri=REDIRECT,state=STATE,code_challenge=CHALLENGE)
