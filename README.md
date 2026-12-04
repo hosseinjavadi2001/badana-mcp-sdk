@@ -7,7 +7,7 @@
 
 Framework-independent Python SDK for secure product integration with an MCP gateway, including DanaPol. Use the same core from an existing application, an ASGI server, or a separately deployed Python integration service. No Django, FastAPI, FastMCP, ORM, or product database is required.
 
-**Current release:** [0.4.0](https://pypi.org/project/badana-mcp-sdk/0.4.0/) · Python 3.11+ · [MIT License](https://github.com/hosseinjavadi2001/badana-mcp-sdk/blob/main/LICENSE). Published through GitHub Actions using PyPI Trusted Publishing (OIDC). The SDK is in alpha development; it is not yet production-certified.
+**Current release:** [0.5.0](https://pypi.org/project/badana-mcp-sdk/0.5.0/) · Python 3.11+ · [MIT License](https://github.com/hosseinjavadi2001/badana-mcp-sdk/blob/main/LICENSE). Published through GitHub Actions using PyPI Trusted Publishing (OIDC). The SDK is in alpha development; it is not yet production-certified.
 
 ## Why Badana MCP SDK?
 
@@ -56,7 +56,7 @@ python -m pip install 'badana-mcp-sdk[serve]'
 Pin the current release for reproducible integration:
 
 ```bash
-python -m pip install 'badana-mcp-sdk[serve]==0.4.0'
+python -m pip install 'badana-mcp-sdk[serve]==0.5.0'
 badana-mcp --version
 ```
 
@@ -216,7 +216,7 @@ No real service credentials are required by the tests. CI tests Python 3.11, 3.1
 ## Release and compatibility status
 
 - Published package: [badana-mcp-sdk on PyPI](https://pypi.org/project/badana-mcp-sdk/).
-- Release 0.4.0: alpha; supports the documented tools-only MCP profile and DanaPol v1 integration contract.
+- Release 0.5.0: alpha; supports the documented tools-only MCP profile and DanaPol v1 integration contract.
 - PyPI publishing uses a separate, manually dispatched workflow and OIDC Trusted Publishing, without a long-lived PyPI API token. See the [release procedure](https://github.com/hosseinjavadi2001/badana-mcp-sdk/blob/main/docs/release.md).
 - Live end-to-end product integration and independent security review remain outstanding. The SDK is not a complete implementation of every MCP feature.
 
@@ -227,3 +227,6 @@ Released under the [MIT License](https://github.com/hosseinjavadi2001/badana-mcp
 ## Product-initiated connection (DanaPol)
 
 Use the new `ProductLinkClient` on your backend after authenticating the user in your own application. It triggers trusted manifest discovery, returns a one-time browser handoff and verifies the federated identity after your OAuth callback. See the [integration contract](https://github.com/hosseinjavadi2001/badana-mcp-sdk/blob/main/docs/integration.md). No user password is sent to DanaPol. Requires a DanaPol deployment with the product broker enabled.
+
+
+Version 0.5.0 requires `mobile` in ProductLinkClient.start. Supply the authenticated user's phone from backend account data; DanaPol does not perform OTP or other product authentication. Mobile is never sent in OAuth or MCP tokens. Use bind_existing_mobile to migrate previously completed product links before registering another product.
