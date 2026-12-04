@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- Require pinned RS256 gateway proof on all protected ASGI endpoints, including private manifest; no unauthenticated fallback.
+- Bind the proof to method, origin, exact target, authorization/organization/idempotency headers and body. Preserve product JWT and business authorization.
+- Breaking transport configuration: provide GatewayProofVerifier (CLI: BADANA_GATEWAY_PROOF_ISSUER, BADANA_PRODUCT_ORIGIN, BADANA_GATEWAY_PUBLIC_KEY). Deploy signing gateway first.
+
 ## 0.3.0
 
 - Add ProductLinkClient for server-authenticated, product-initiated DanaPol account connection and trusted manifest synchronization.
