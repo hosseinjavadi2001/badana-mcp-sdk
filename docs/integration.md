@@ -76,3 +76,7 @@ The SDK never creates users or sessions by itself. DanaPol and Keycloak handle t
 ## Shared mobile identity (0.5.0)
 
 Call start with the local account's mobile from the trusted backend, never the request body or a chatbot. DanaPol normalizes the number and resolves the existing central identity regardless of session state. The product owns authentication and data accuracy. An existing account with a different stored identity or phone is rejected for reconciliation. Before onboarding another product, backfill the old local mappings using bind_existing_mobile(local_subject=..., mobile=..., keycloak_subject=...). This does not create links or permissions. Do not log request payloads containing mobile numbers.
+
+## Managed bootstrap (0.6.0)
+
+Prefer ManagedConnection.from_env with DANAPOL_URL, DANAPOL_CLIENT_ID, DANAPOL_CLIENT_SECRET. A registered draft can fetch public metadata before user login is enabled; credentials are scoped to that provider and never supplied to an OAuth or product tool endpoint. Use connection.application(factory) to create a lazily configured ASGI app. The factory must use configuration.product and configuration.verifier() and register the same deterministic tool set on refresh. Use configuration() in synchronous account-link logic. No automatic fallback to unsigned requests; manual configuration still works. For onboarding, pre-register the product in DanaPol, deploy, run badana-mcp connect check and connect sync, then have an operator configure and publish the draft tools.

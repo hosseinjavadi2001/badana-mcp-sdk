@@ -86,8 +86,24 @@ def main(argv=None):
             p.add_argument("--host",default="127.0.0.1")
             p.add_argument("--port",type=int,default=8000)
             p.add_argument("--allowed-host",action="append")
+    p=commands.add_parser("connect",help="Validate or sync the three-setting DanaPol connection")
+    p.add_argument("action",choices=("check","sync"))
     args = parser.parse_args(argv)
     try:
+        if args.command=="connect":
+            from .managed import ManagedConnection,ConfigurationError
+            try:
+                conn=ManagedConnection.from_env()
+                cfg=conn.configuration(force=True)
+                print("Connection OK: "+cfg.product.service_slug+"; login_ready="+str(cfg.login_ready))
+                if args.action=="sync":
+                    result=conn.sync_manifest()
+                    print("Draft tools: added="+str(len(result["added"]))+
+                          ", changed="+str(len(result["changed"]))+", removed="+str(len(result["removed"])))
+                return 0
+            except ConfigurationError as exc:
+                print(str(exc),file=sys.stderr)
+                return 1
         if args.sidecar:
             sdk,settings = sidecar_from_file(args.sidecar)
         else:
