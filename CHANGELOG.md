@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0
+
+- ManagedConnection: three-setting authenticated bootstrap, bounded config cache, public-key discovery and rotation.
+- Lazy managed ASGI integration isolates remote bootstrap failure from host startup; protected endpoints fail closed.
+- `badana-mcp connect check/sync` validates configuration and imports draft tools.
+- Manual configuration remains supported; old start signature can omit mobile for existing legacy links subject to server policy.
+
 ## 0.5.0
 
 - ProductLinkClient.start requires the authenticated product account's mobile for durable cross-product identity mapping.

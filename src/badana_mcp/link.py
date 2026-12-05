@@ -63,24 +63,34 @@ class ProductLinkClient:
         try:
             with httpx.Client(timeout=self.timeout, follow_redirects=False, trust_env=False,
                               auth=(self.client_id, self.product_secret)) as client:
-                response = client.post(self.origin + "/connect/v1/" + path + "/", json=body,
-                                       headers={"Accept":"application/json"})
-                if response.status_code == 401:
-                    raise AuthenticationError()
-                if response.status_code == 403:
-                    raise Forbidden()
-                if response.status_code == 400:
+                if path not in {"bootstrap","manifest","start","complete","bind-mobile"}:
                     raise InvalidInput()
-                if response.status_code not in (200, 201):
-                    raise Unavailable()
-                if len(response.content) > 262144:
-                    raise Unavailable()
-                result = response.json()
-                if not isinstance(result, dict):
-                    raise Unavailable()
-                return result
+                with client.stream("POST",self.origin + "/connect/v1/" + path + "/",json=body,
+                                   headers={"Accept":"application/json"}) as response:
+                    if response.status_code == 401:
+                        raise AuthenticationError()
+                    if response.status_code == 403:
+                        raise Forbidden()
+                    if response.status_code == 400:
+                        raise InvalidInput()
+                    if response.status_code not in (200,201):
+                        raise Unavailable()
+                    raw=bytearray()
+                    for chunk in response.iter_bytes():
+                        raw.extend(chunk)
+                        if len(raw)>262144:
+                            raise Unavailable()
+                    from .jsonutil import strict_loads
+                    result=strict_loads(raw)
+                    if not isinstance(result,dict):
+                        raise Unavailable()
+                    return result
         except (httpx.HTTPError, ValueError, UnicodeError):
             raise Unavailable() from None
+
+    def bootstrap(self):
+        """Fetch authenticated, provider-scoped public connection metadata."""
+        return self._post("bootstrap",{})
 
     def sync_manifest(self):
         """Trigger trusted-origin discovery; new/changed tools stay inactive."""
@@ -91,7 +101,7 @@ class ProductLinkClient:
             raise Unavailable()
         return result
 
-    def start(self, *, local_subject, mobile, redirect_uri, state, code_challenge, display_name=""):
+    def start(self, *, local_subject, redirect_uri, state, code_challenge, display_name="", mobile=None):
         """Create a short-lived browser handoff for an already authenticated local user.
 
         The application must generate and persist its own one-time OAuth state
@@ -100,14 +110,18 @@ class ProductLinkClient:
         _text(local_subject, 255)
         if any(c.isspace() for c in local_subject):
             raise InvalidInput()
-        _text(mobile, 40)
+        if mobile is not None:
+            _text(mobile, 40)
         _text(display_name, 200, empty=True)
         _https(redirect_uri)
         if (not isinstance(state, str) or not _STATE.fullmatch(state)
                 or not isinstance(code_challenge, str) or not _OPAQUE.fullmatch(code_challenge)):
             raise InvalidInput()
-        result = self._post("start", {"local_subject":local_subject, "mobile":mobile, "display_name":display_name,
-                            "redirect_uri":redirect_uri, "state":state, "code_challenge":code_challenge})
+        body={"local_subject":local_subject,"display_name":display_name,
+              "redirect_uri":redirect_uri,"state":state,"code_challenge":code_challenge}
+        if mobile is not None:
+            body["mobile"]=mobile
+        result=self._post("start",body)
         url = result.get("handoff_url")
         prefix = self.origin + "/connect/handoff/#"
         if not isinstance(url, str) or not url.startswith(prefix) or not _OPAQUE.fullmatch(url[len(prefix):]):
