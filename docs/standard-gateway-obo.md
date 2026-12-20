@@ -61,5 +61,5 @@ X-Organization-ID is untrusted until the product checks membership.
    disabled membership and direct external access denied. Verify that the
    actual gateway forwards organization context and that its own policy denies
    forbidden tools. Verify absence of writes/control in manifest.
-4. No production enablement, publishing or package release before independent
-   security review and live test. Existing 0.6.0 signed users unaffected.
+4. No production enablement or publication of live tools before independent
+   security review and live test. The experimental alpha package can be released for isolated testing only. Existing 0.6.0 signed users unaffected.

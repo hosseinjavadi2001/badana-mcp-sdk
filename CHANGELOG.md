@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0a1 — experimental prerelease
+
+- Separate opt-in private read-only standard Keycloak OBO ASGI transport, no DanaPol dependency.
+- Requires dedicated private HTTPS listener, exact actual gateway TCP peers, explicit per-user JWT and organization authorization; no public ingress or proxy-header rewriting.
+- No write/control/provisioning or headless discovery; existing signed request profile remains the default and has no fallback.
+- Offline CI only; real gateway compatibility and independent security review remain required before activation.
+
 ## 0.6.0
 
 - ManagedConnection: three-setting authenticated bootstrap, bounded config cache, public-key discovery and rotation.
