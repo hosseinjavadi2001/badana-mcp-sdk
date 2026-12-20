@@ -251,3 +251,5 @@ application = connection.application(build)
 ```
 
 Use the same connection in account-link views: configuration() returns the trusted issuer, callback, resource and product metadata; client.start(..., mobile=...) uses your authenticated local user. Validate in one command with `badana-mcp connect check`, then import draft tools using `badana-mcp connect sync` after the product is running. Tools are never published automatically. Public keys refresh from the authenticated pinned HTTPS origin within 60 seconds. Missing/expired discovery denies MCP rather than removing signatures; the host application can still start. Existing manual SDKSettings, GatewayProofVerifier and ProductLinkClient remain available. Legacy start calls may omit mobile; the server decides whether legacy accounts may renew and can reject new identities without it.
+## Experimental standard gateway compatibility
+See [standard gateway OBO](docs/standard-gateway-obo.md) for the opt-in private read-only candidate. The signed-request DanaPol profile remains unchanged. This branch is not a published release or live compatibility certification.

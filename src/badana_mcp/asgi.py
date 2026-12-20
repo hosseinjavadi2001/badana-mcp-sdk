@@ -73,13 +73,10 @@ def rpc_error(id_, code, message):
     return {"jsonrpc":"2.0","id":id_,"error":{"code":code,"message":message}}
 
 
-class ASGIApplication:
+class _ASGITransport:
     def __init__(self, sdk: BadanaSDK, *, allowed_hosts: Iterable[str],
                  allowed_origins: Iterable[str] = (), request_timeout: float = 30,
-                 max_concurrency: int = 64, gateway_proof: GatewayProofVerifier):
-        if not isinstance(gateway_proof, GatewayProofVerifier):
-            raise ValueError("A pinned gateway proof verifier is required")
-        self.gateway_proof = gateway_proof
+                 max_concurrency: int = 64):
         if isinstance(allowed_hosts,str) or isinstance(allowed_origins,str):
             raise ValueError("Provide collections, not strings")
         self.allowed_hosts = frozenset(h.lower() for h in allowed_hosts)
@@ -135,41 +132,7 @@ class ASGIApplication:
                 await response(send,403,{"error":"forbidden"})
                 return
             async with asyncio.timeout(self.request_timeout):
-                # Health is deliberately minimal and public. Every product data
-                # or metadata route requires proof from the trusted gateway.
-                c = self.sdk.config
-                protected = ("/api/mcp/manifest/", c.capabilities_path, c.mcp_path,
-                             "/api/badana/v1/catalog/", "/api/badana/v1/provisioning/")
-                if scope["path"] in protected:
-                    # GET/POST are the only supported protocol methods. The
-                    # transport will return 405 for unsupported methods.
-                    if scope["method"] in ("GET", "POST"):
-                        raw = scope.get("raw_path") or scope["path"].encode("ascii")
-                        query = scope.get("query_string", b"")
-                        target = (raw + (b"?" + query if query else b"")).decode("ascii")
-                        expected = self.gateway_proof.verify(req.header(HEADER), method=scope["method"],
-                                                             target=target, header=req.header)
-                        body = bytearray()
-                        while True:
-                            event = await receive()
-                            if event["type"] != "http.request":
-                                raise InvalidInput()
-                            body.extend(event.get("body", b""))
-                            if len(body) > self.sdk.max_bytes:
-                                raise InvalidInput()
-                            if not event.get("more_body", False):
-                                break
-                        self.gateway_proof.verify_body(expected, body)
-                        delivered = False
-                        async def verified_receive():
-                            nonlocal delivered
-                            if delivered:
-                                return await receive()
-                            delivered = True
-                            return {"type":"http.request","body":bytes(body),"more_body":False}
-                        await self.dispatch(req, verified_receive, tracked_send)
-                        return
-                await self.dispatch(req, receive, tracked_send)
+                await self.authorized_dispatch(req, receive, tracked_send)
         except SDKError as exc:
             headers = [(b"www-authenticate",b'Bearer')] if exc.status == 401 else []
             if not started:
@@ -181,6 +144,10 @@ class ASGIApplication:
                 await response(send,503,{"error":"unavailable","message":"Service unavailable."})
         finally:
             self._inflight -= 1
+
+    async def authorized_dispatch(self, req, receive, send):
+        # Base transport has no ingress authorization policy: fail closed.
+        raise AuthenticationError()
 
     async def dispatch(self, req, receive, send):
         sdk = self.sdk
@@ -288,3 +255,53 @@ class ASGIApplication:
             await response(send,200,envelope)
         except SDKError as exc:
             await response(send,200,rpc_error(id_,-32602 if exc.status == 422 else -32603,exc.public_message))
+
+
+class ASGIApplication(_ASGITransport):
+    """Original signed-request profile. No automatic fallback to OBO."""
+    def __init__(self, sdk: BadanaSDK, *, allowed_hosts: Iterable[str],
+                 allowed_origins: Iterable[str] = (), request_timeout: float = 30,
+                 max_concurrency: int = 64, gateway_proof: GatewayProofVerifier):
+        if not isinstance(gateway_proof, GatewayProofVerifier):
+            raise ValueError("A pinned gateway proof verifier is required")
+        self.gateway_proof = gateway_proof
+        super().__init__(sdk, allowed_hosts=allowed_hosts, allowed_origins=allowed_origins,
+                         request_timeout=request_timeout, max_concurrency=max_concurrency)
+
+    async def authorized_dispatch(self, req, receive, send):
+        scope = req.scope
+        # Health is deliberately minimal and public. Every product data
+        # or metadata route requires proof from the trusted gateway.
+        c = self.sdk.config
+        protected = ("/api/mcp/manifest/", c.capabilities_path, c.mcp_path,
+                     "/api/badana/v1/catalog/", "/api/badana/v1/provisioning/")
+        if scope["path"] in protected:
+            # GET/POST are the only supported protocol methods. The
+            # transport will return 405 for unsupported methods.
+            if scope["method"] in ("GET", "POST"):
+                raw = scope.get("raw_path") or scope["path"].encode("ascii")
+                query = scope.get("query_string", b"")
+                target = (raw + (b"?" + query if query else b"")).decode("ascii")
+                expected = self.gateway_proof.verify(req.header(HEADER), method=scope["method"],
+                                                     target=target, header=req.header)
+                body = bytearray()
+                while True:
+                    event = await receive()
+                    if event["type"] != "http.request":
+                        raise InvalidInput()
+                    body.extend(event.get("body", b""))
+                    if len(body) > self.sdk.max_bytes:
+                        raise InvalidInput()
+                    if not event.get("more_body", False):
+                        break
+                self.gateway_proof.verify_body(expected, body)
+                delivered = False
+                async def verified_receive():
+                    nonlocal delivered
+                    if delivered:
+                        return await receive()
+                    delivered = True
+                    return {"type":"http.request","body":bytes(body),"more_body":False}
+                await self.dispatch(req, verified_receive, send)
+                return
+        await self.dispatch(req, receive, send)
