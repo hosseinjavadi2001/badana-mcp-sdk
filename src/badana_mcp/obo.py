@@ -7,12 +7,15 @@ No machine discovery, public manifest, control plane or writes in this mode.
 import ipaddress
 
 from .asgi import _ASGITransport, response
-from .errors import AuthenticationError
-from .core import BadanaSDK
+from .errors import AuthenticationError, InvalidInput, Forbidden
+from .core import BadanaSDK, identifier, safe_result
+from .config import IDENTIFIER, https_url
+from urllib.parse import urlsplit
 from .auth import JWTVerifier
 
 # Explicit private address ranges, excluding loopback, link-local and arbitrary
 # public ranges. IP membership supplements, not replaces, product JWT auth.
+ORGANIZATIONS_TOOL = "badana_list_organizations"
 PRIVATE = tuple(map(ipaddress.ip_network, (
     "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7",
 )))
@@ -37,6 +40,23 @@ class OBOReadOnlyApplication(_ASGITransport):
             raise ValueError("OBO read-only profile does not support control operations")
         if not sdk.registry.all() or any(not tool.read_only for tool in sdk.registry.all()):
             raise ValueError("OBO profile requires read-only tools")
+        self.standard = sdk.config.auth_profile == "obo"
+        if self.standard:
+            jwt = sdk.user_verifier.config
+            if len(jwt.allowed_clients) != 1 or jwt.max_lifetime > 300 or jwt.allowed_subjects is not None:
+                raise ValueError("Standard OBO requires one exchange client and short-lived user tokens")
+            if sdk.registry.get(ORGANIZATIONS_TOOL):
+                raise ValueError("Reserved OBO tool name")
+            # A reference rooted at the original tool schema would resolve
+            # differently after nesting under the tenant envelope. Reject it
+            # rather than advertising a misleading input contract.
+            def has_reference(value):
+                if isinstance(value, dict):
+                    return ("$ref" in value or "$dynamicRef" in value or
+                            any(has_reference(v) for v in value.values()))
+                return isinstance(value, list) and any(has_reference(v) for v in value)
+            if any(has_reference(t.validator.schema) for t in sdk.registry.all()):
+                raise ValueError("Standard OBO requires self-contained inline tool schemas")
         if isinstance(trusted_gateway_peers, (str, bytes)):
             raise ValueError("Configure exact gateway peer addresses")
         try:
@@ -66,3 +86,69 @@ class OBOReadOnlyApplication(_ASGITransport):
             await response(send,404,{"error":"not_found"})
             return
         await self.dispatch(req, receive, send)
+
+    @staticmethod
+    def _organization_descriptor():
+        return {"name": ORGANIZATIONS_TOOL,
+                "description": "List organizations available to the authenticated user. Choose an organization ID before invoking a product tool.",
+                "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+                "annotations": {"readOnlyHint": True, "destructiveHint": False,
+                                "idempotentHint": True, "openWorldHint": False}}
+
+    @staticmethod
+    def _tenant_descriptor(tool):
+        # Wrap rather than alter arbitrary product schemas. The tenant selector
+        # never enters business arguments or overrides product authorization.
+        return {**tool, "inputSchema": {"type": "object", "properties": {
+            "organization_id": {"type": "string", "pattern": IDENTIFIER.pattern.replace(r"\Z", "$"),
+                                "description": "ID from badana_list_organizations"},
+            "arguments": tool["inputSchema"]}, "required": ["organization_id", "arguments"],
+            "additionalProperties": False}}
+
+    async def mcp_list_tools(self, req, token):
+        if not self.standard:
+            return await super().mcp_list_tools(req, token)
+        tools = await self.sdk.list_tools(token, organization=req.header("x-organization-id"))
+        return safe_result([self._organization_descriptor()] +
+                           [self._tenant_descriptor(tool) for tool in tools], self.sdk.max_bytes)
+
+    async def mcp_call_tool(self, req, token, name, arguments):
+        if not self.standard:
+            return await super().mcp_call_tool(req, token, name, arguments)
+        if req.header("idempotency-key") is not None:
+            raise InvalidInput()
+        header_org = req.header("x-organization-id")
+        if name == ORGANIZATIONS_TOOL:
+            if arguments != {} or header_org is not None:
+                raise InvalidInput()
+            caps = await self.sdk.capabilities(token)
+            return safe_result({"organizations": [{"id": o["id"], "name": o["name"]}
+                                for o in caps["organizations"]]}, self.sdk.max_bytes)
+        if not isinstance(arguments, dict) or set(arguments) != {"organization_id", "arguments"}:
+            raise InvalidInput()
+        org = identifier(arguments["organization_id"])
+        if header_org is not None and header_org != org:
+            raise Forbidden()
+        tool = self.sdk.registry.get(name)
+        if tool is None or not tool.read_only:
+            raise Forbidden()
+        return await self.sdk.call_tool(token, name, arguments["arguments"],
+                                         organization=org, request=req.header("x-request-id"))
+
+    def registration_plan(self, upstream_url):
+        """Local operator plan; no registration, credentials or network calls."""
+        if not self.standard:
+            raise ValueError("Registration plan requires the standard OBO profile")
+        https_url(upstream_url)
+        url = urlsplit(upstream_url)
+        if url.path != self.sdk.config.mcp_path or url.netloc.lower() not in self.allowed_hosts:
+            raise ValueError("Upstream must match the private MCP path and allowed Host")
+        c = self.sdk.config
+        return safe_result({"sdk_version": self.sdk.manifest()["sdk_version"],
+            "upstream_url": upstream_url, "egress_auth_mode": "obo_exchange",
+            "target_audience": c.audience, "scopes": [c.access_scope],
+            "issuer": self.sdk.user_verifier.config.issuer,
+            "exchange_client": next(iter(self.sdk.user_verifier.config.allowed_clients)),
+            "tools": [self._organization_descriptor()] +
+                     [self._tenant_descriptor(t.descriptor()) for t in self.sdk.registry.all()]},
+            self.sdk.max_bytes)

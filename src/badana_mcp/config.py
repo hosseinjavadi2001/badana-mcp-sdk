@@ -38,12 +38,15 @@ class ProductConfig:
     requires_organization: bool = True
     mcp_path: str = "/mcp"
     capabilities_path: str = "/api/mcp/capabilities/"
+    auth_profile: str = "signed"
 
     def __post_init__(self):
         if not SLUG.fullmatch(self.product_slug) or not SLUG.fullmatch(self.service_slug):
             raise ValueError("Invalid product or service slug")
         if not nonempty(self.product_name, 200) or type(self.requires_organization) is not bool:
             raise ValueError("Invalid product metadata")
+        if self.auth_profile not in ("signed", "obo") or (self.auth_profile == "obo" and not self.requires_organization):
+            raise ValueError("Invalid authorization profile")
         routes = [path(self.mcp_path), path(self.capabilities_path), "/health/ready", "/health/live",
                   "/api/mcp/manifest/", "/api/badana/v1/catalog/", "/api/badana/v1/provisioning/"]
         if len(set(routes)) != len(routes):
@@ -55,7 +58,7 @@ class ProductConfig:
 
     @property
     def access_scope(self) -> str:
-        return self.service_slug + ":access"
+        return self.audience if self.auth_profile == "obo" else self.service_slug + ":access"
 
     @property
     def control_audience(self) -> str:

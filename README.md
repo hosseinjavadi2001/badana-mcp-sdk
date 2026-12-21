@@ -7,7 +7,7 @@
 
 Framework-independent Python SDK for secure product integration with an MCP gateway, including DanaPol. Use the same core from an existing application, an ASGI server, or a separately deployed Python integration service. No Django, FastAPI, FastMCP, ORM, or product database is required.
 
-**Experimental prerelease:** [0.7.0a1](https://pypi.org/project/badana-mcp-sdk/0.7.0a1/) (stable installation baseline: 0.6.0) · Python 3.11+ · [MIT License](https://github.com/hosseinjavadi2001/badana-mcp-sdk/blob/main/LICENSE). Published through GitHub Actions using PyPI Trusted Publishing (OIDC). The SDK is in alpha development; it is not yet production-certified.
+**Experimental prerelease:** [0.7.0a2](https://pypi.org/project/badana-mcp-sdk/0.7.0a2/) (stable installation baseline: 0.6.0) · Python 3.11+ · [MIT License](https://github.com/hosseinjavadi2001/badana-mcp-sdk/blob/main/LICENSE). Published through GitHub Actions using PyPI Trusted Publishing (OIDC). The SDK is in alpha development; it is not yet production-certified.
 
 ## Why Badana MCP SDK?
 
@@ -252,4 +252,4 @@ application = connection.application(build)
 
 Use the same connection in account-link views: configuration() returns the trusted issuer, callback, resource and product metadata; client.start(..., mobile=...) uses your authenticated local user. Validate in one command with `badana-mcp connect check`, then import draft tools using `badana-mcp connect sync` after the product is running. Tools are never published automatically. Public keys refresh from the authenticated pinned HTTPS origin within 60 seconds. Missing/expired discovery denies MCP rather than removing signatures; the host application can still start. Existing manual SDKSettings, GatewayProofVerifier and ProductLinkClient remain available. Legacy start calls may omit mobile; the server decides whether legacy accounts may renew and can reject new identities without it.
 ## Experimental standard gateway compatibility
-See [standard gateway OBO](https://github.com/hosseinjavadi2001/badana-mcp-sdk/blob/main/docs/standard-gateway-obo.md) for the opt-in private read-only candidate. The signed-request DanaPol profile remains unchanged. Install the experimental prerelease with `pip install badana-mcp-sdk==0.7.0a1`. This is not live compatibility certification. Existing 0.6.0 deployments do not automatically switch profile.
+See [standard gateway OBO](https://github.com/hosseinjavadi2001/badana-mcp-sdk/blob/main/docs/standard-gateway-obo.md) for the opt-in private read-only candidate. The signed-request DanaPol profile remains unchanged. Install the experimental prerelease with `pip install badana-mcp-sdk==0.7.0a2`. This is not live compatibility certification. Existing 0.6.0 deployments do not automatically switch profile.

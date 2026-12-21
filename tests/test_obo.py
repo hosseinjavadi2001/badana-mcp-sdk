@@ -61,3 +61,71 @@ def test_profile_cannot_enable_writes_control_or_public_peers(demo):
         return {}
     with pytest.raises(ValueError):
         OBOReadOnlyApplication(sdk,allowed_hosts=["product.example"],trusted_gateway_peers=[PEER])
+
+
+def standard_env():
+    return {"BADANA_PRODUCT_SLUG":"demo", "BADANA_PRODUCT_NAME":"Demo",
+            "BADANA_SERVICE_SLUG":"demo-erp", "BADANA_OIDC_ISSUER":"https://id.example/realms/test",
+            "BADANA_OBO_EXCHANGE_CLIENT":"mcp-gateway-web",
+            "BADANA_ALLOWED_HOSTS":"product.example", "BADANA_OBO_GATEWAY_PEERS":PEER}
+
+
+async def test_standard_profile_explicit_tenant_and_exact_gateway_contract(demo):
+    from badana_mcp import OBOSettings, JWTVerifier
+    from badana_mcp.asgi import ASGIApplication
+    from badana_mcp.obo import ORGANIZATIONS_TOOL
+    source, adapter, _, token = demo
+    settings = OBOSettings.from_env(standard_env())
+    assert settings.product.access_scope == settings.product.audience == "demo-erp-api"
+    sdk = BadanaSDK(settings.product, adapter,
+                    JWTVerifier(settings.user_jwt,loader=source.user_verifier._loader))
+
+    @sdk.tool(permissions=["view"],read_only=True)
+    async def get_project(context,project_id:str):
+        """Read a project."""
+        return {"name":adapter.records[context.organization.id][project_id]}
+
+    app = settings.application(sdk)
+    plan = app.registration_plan(ORIGIN+"/mcp")
+    assert plan["scopes"] == ["demo-erp-api"] and plan["target_audience"] == "demo-erp-api"
+    assert plan["egress_auth_mode"] == "obo_exchange"
+    for url in ("http://product.example/mcp","https://other.example/mcp",ORIGIN+"/else"):
+        with pytest.raises(ValueError):
+            app.registration_plan(url)
+    assert plan["tools"][1]["inputSchema"]["required"] == ["organization_id","arguments"]
+    with pytest.raises(RuntimeError):
+        sdk.register_tool(name="late",description="late",permissions=["view"],read_only=False,
+                          input_schema={"type":"object"},handler=get_project)
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app,client=(PEER,3000)),base_url=ORIGIN) as client:
+        async def rpc(method,params=None,subject="alice",overrides=None,headers=None):
+            claims={"azp":"mcp-gateway-web","scope":"demo-erp-api",**(overrides or {})}
+            h={"Authorization":"Bearer "+token(subject=subject,**claims),"Accept":"application/json",**(headers or {})}
+            return await client.post("/mcp",headers=h,json={
+                "jsonrpc":"2.0","id":1,"method":method,"params":params or {}})
+        listed = (await rpc("tools/list")).json()["result"]["tools"]
+        assert listed == plan["tools"]
+        orgs = await rpc("tools/call",{"name":ORGANIZATIONS_TOOL},subject="bob")
+        assert orgs.json()["result"]["structuredContent"] == {"organizations":[{"id":"21","name":"Second"}]}
+        args={"name":"get_project","arguments":{"organization_id":"12","arguments":{"project_id":"p1"}}}
+        assert (await rpc("tools/call",args)).json()["result"]["structuredContent"] == {"name":"First"}
+        for r in (await rpc("tools/call",args,subject="bob"),
+                  await rpc("tools/call",args,headers={"X-Organization-ID":"21"}),
+                  await rpc("tools/call",args,headers={"Idempotency-Key":"abc"}),
+                  await rpc("tools/call",{"name":"get_project","arguments":{"project_id":"p1"}}),
+                  await rpc("tools/call",{"name":"get_project","arguments":{"organization_id":"12","arguments":{"project_id":"p2"}}})):
+            assert r.json()["result"]["isError"]
+        for claims in ({"scope":"demo-erp:access"},{"azp":"other"},{"aud":["demo-erp-api","other"]}):
+            assert (await rpc("tools/call",args,overrides=claims)).status_code==401
+        adapter.revoked=True
+        assert (await rpc("tools/call",args)).json()["result"]["isError"]
+        assert (await rpc("tools/call",{"name":ORGANIZATIONS_TOOL})).json()["result"]["isError"]
+
+
+def test_standard_config_rejects_unsafe_options():
+    from badana_mcp import OBOSettings
+    for changes in ({"BADANA_CONTROL_ENABLED":"true"},{"BADANA_BACKEND_ALLOW_WRITES":"true"},
+                    {"BADANA_REQUIRES_ORGANIZATION":"false"},{"BADANA_OBO_EXCHANGE_CLIENT":"a,b"},
+                    {"BADANA_OBO_EXCHANGE_CLIENT":"*"},{"BADANA_JWKS_URL":"https://other.example/keys"}):
+        with pytest.raises(ValueError):
+            OBOSettings.from_env({**standard_env(),**changes})

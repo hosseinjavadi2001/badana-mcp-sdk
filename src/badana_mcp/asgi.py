@@ -183,6 +183,13 @@ class _ASGITransport:
         else:
             await self.mcp(req,receive,send)
 
+    async def mcp_list_tools(self, req, token):
+        return await self.sdk.list_tools(token, organization=req.header("x-organization-id"))
+
+    async def mcp_call_tool(self, req, token, name, arguments):
+        return await self.sdk.call_tool(token, name, arguments, organization=req.header("x-organization-id"),
+            request=req.header("x-request-id"), idempotency_key=req.header("idempotency-key"))
+
     async def mcp(self, req, receive, send):
         sdk = self.sdk
         token = req.token()
@@ -228,14 +235,13 @@ class _ASGITransport:
             elif method == "tools/list":
                 if params.get("cursor") is not None:
                     raise InvalidInput()
-                result = {"tools":await sdk.list_tools(token,organization=req.header("x-organization-id"))}
+                result = {"tools":await self.mcp_list_tools(req,token)}
             elif method == "tools/call":
                 name, arguments = params.get("name"), params.get("arguments",{})
                 if not isinstance(name,str):
                     raise InvalidInput()
                 try:
-                    value = await sdk.call_tool(token,name,arguments,organization=req.header("x-organization-id"),
-                        request=req.header("x-request-id"),idempotency_key=req.header("idempotency-key"))
+                    value = await self.mcp_call_tool(req,token,name,arguments)
                     # Use text and structured JSON for compatibility with the current gateway.
                     structured = value if isinstance(value,dict) else {"value":value}
                     result = {"content":[{"type":"text","text":canonical(value).decode()}],
@@ -262,6 +268,8 @@ class ASGIApplication(_ASGITransport):
     def __init__(self, sdk: BadanaSDK, *, allowed_hosts: Iterable[str],
                  allowed_origins: Iterable[str] = (), request_timeout: float = 30,
                  max_concurrency: int = 64, gateway_proof: GatewayProofVerifier):
+        if sdk.config.auth_profile != "signed":
+            raise ValueError("Signed transport requires signed SDK profile")
         if not isinstance(gateway_proof, GatewayProofVerifier):
             raise ValueError("A pinned gateway proof verifier is required")
         self.gateway_proof = gateway_proof

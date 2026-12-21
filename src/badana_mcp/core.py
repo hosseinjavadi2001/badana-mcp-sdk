@@ -12,7 +12,7 @@ from .errors import AuthenticationError, Forbidden, InvalidInput, SDKError, Unav
 from .jsonutil import canonical, check_arguments, fingerprint
 from .tools import ToolRegistry
 
-VERSION = "0.7.0a1"
+VERSION = "0.7.0a2"
 logger = logging.getLogger("badana_mcp.audit")
 
 
@@ -86,6 +86,8 @@ class BadanaSDK:
         if (user_verifier.config.audience != config.audience
                 or user_verifier.config.required_scope != config.access_scope):
             raise ValueError("User verifier must match the product audience and scope")
+        if config.auth_profile == "obo" and control_adapter is not None:
+            raise ValueError("OBO profile does not support control operations")
         if (control_adapter is None) != (control_verifier is None):
             raise ValueError("Control adapter and verifier must be provided together")
         if control_verifier:
@@ -175,7 +177,7 @@ class BadanaSDK:
         rid = request_id(request)
         tool = self.registry.get(name)
         try:
-            if tool is None:
+            if tool is None or (self.config.auth_profile == "obo" and not tool.read_only):
                 raise Forbidden()
             if not isinstance(arguments, dict):
                 raise InvalidInput()
