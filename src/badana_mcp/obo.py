@@ -5,6 +5,9 @@ reachable only from the actual gateway proxy; never trust forwarded client IPs.
 No machine discovery, public manifest, control plane or writes in this mode.
 """
 import ipaddress
+import hashlib
+import hmac
+import re
 
 from .asgi import _ASGITransport, response
 from .errors import AuthenticationError, InvalidInput, Forbidden
@@ -31,7 +34,7 @@ class OBOReadOnlyApplication(_ASGITransport):
     """
 
     def __init__(self, sdk: BadanaSDK, *, allowed_hosts, trusted_gateway_peers,
-                 request_timeout=30, max_concurrency=64):
+                 request_timeout=30, max_concurrency=64, discovery_token_sha256=None):
         if not isinstance(sdk, BadanaSDK) or not isinstance(sdk.user_verifier, JWTVerifier):
             raise ValueError("A configured JWT verifier is required")
         if not sdk.config.requires_organization:
@@ -41,6 +44,11 @@ class OBOReadOnlyApplication(_ASGITransport):
         if not sdk.registry.all() or any(not tool.read_only for tool in sdk.registry.all()):
             raise ValueError("OBO profile requires read-only tools")
         self.standard = sdk.config.auth_profile == "obo"
+        if discovery_token_sha256 is not None and (
+                not self.standard or not isinstance(discovery_token_sha256, str)
+                or not re.fullmatch(r"[a-f0-9]{64}", discovery_token_sha256)):
+            raise ValueError("Discovery requires a SHA-256 digest in the standard OBO profile")
+        self._discovery_token_sha256 = discovery_token_sha256
         if self.standard:
             jwt = sdk.user_verifier.config
             if len(jwt.allowed_clients) != 1 or jwt.max_lifetime > 300 or jwt.allowed_subjects is not None:
@@ -105,7 +113,24 @@ class OBOReadOnlyApplication(_ASGITransport):
             "arguments": tool["inputSchema"]}, "required": ["organization_id", "arguments"],
             "additionalProperties": False}}
 
+    def _is_discovery(self, token):
+        # Distinct opaque credential namespace; never accept an ingress JWT.
+        return (self._discovery_token_sha256 is not None
+                and re.fullmatch(r"bd-discovery-v1\.[A-Za-z0-9_-]{43}", token) is not None
+                and hmac.compare_digest(hashlib.sha256(token.encode("ascii")).hexdigest(),
+                                        self._discovery_token_sha256))
+
+    async def authenticate_mcp(self, token):
+        if not self._is_discovery(token):
+            await super().authenticate_mcp(token)
+
     async def mcp_list_tools(self, req, token):
+        if self._is_discovery(token):
+            if req.header("x-organization-id") is not None:
+                raise Forbidden()
+            return safe_result([self._organization_descriptor()] +
+                               [self._tenant_descriptor(t.descriptor()) for t in self.sdk.registry.all()],
+                               self.sdk.max_bytes)
         if not self.standard:
             return await super().mcp_list_tools(req, token)
         tools = await self.sdk.list_tools(token, organization=req.header("x-organization-id"))
@@ -113,6 +138,8 @@ class OBOReadOnlyApplication(_ASGITransport):
                            [self._tenant_descriptor(tool) for tool in tools], self.sdk.max_bytes)
 
     async def mcp_call_tool(self, req, token, name, arguments):
+        if self._is_discovery(token):
+            raise Forbidden()
         if not self.standard:
             return await super().mcp_call_tool(req, token, name, arguments)
         if req.header("idempotency-key") is not None:
@@ -149,6 +176,7 @@ class OBOReadOnlyApplication(_ASGITransport):
             "target_audience": c.audience, "scopes": [c.access_scope],
             "issuer": self.sdk.user_verifier.config.issuer,
             "exchange_client": next(iter(self.sdk.user_verifier.config.allowed_clients)),
+            "discovery_auth": "metadata_only_bearer" if self._discovery_token_sha256 else "delegated_user_only",
             "tools": [self._organization_descriptor()] +
                      [self._tenant_descriptor(t.descriptor()) for t in self.sdk.registry.all()]},
             self.sdk.max_bytes)

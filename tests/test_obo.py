@@ -129,3 +129,46 @@ def test_standard_config_rejects_unsafe_options():
                     {"BADANA_OBO_EXCHANGE_CLIENT":"*"},{"BADANA_JWKS_URL":"https://other.example/keys"}):
         with pytest.raises(ValueError):
             OBOSettings.from_env({**standard_env(),**changes})
+
+
+async def test_gateway_discovery_token_only_lists_metadata(demo):
+    import hashlib
+    import secrets
+    from badana_mcp import OBOSettings, JWTVerifier
+    from badana_mcp.obo import ORGANIZATIONS_TOOL
+    source, adapter, _, token = demo
+    secret = "bd-discovery-v1." + secrets.token_urlsafe(32)
+    digest = hashlib.sha256(secret.encode()).hexdigest()
+    settings = OBOSettings.from_env({**standard_env(), "BADANA_OBO_DISCOVERY_TOKEN_SHA256": digest})
+    sdk = BadanaSDK(settings.product, adapter,
+                    JWTVerifier(settings.user_jwt, loader=source.user_verifier._loader))
+    @sdk.tool(permissions=["view"], read_only=True)
+    async def project(context):
+        """Read a project."""
+        return {"project": "sensitive"}
+    app = settings.application(sdk)
+    plan = app.registration_plan(ORIGIN + "/mcp")
+    assert plan["discovery_auth"] == "metadata_only_bearer"
+    assert secret not in str(plan) and digest not in str(plan)
+    async def check(peer, origin):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app,client=(peer,3000)),base_url=origin) as client:
+            async def rpc(method, params=None, credential=secret, extra=None):
+                return await client.post("/mcp", headers={"Authorization":"Bearer "+credential,
+                    "Accept":"application/json", **(extra or {})}, json={"jsonrpc":"2.0","id":1,
+                    "method":method,"params":params or {}})
+            if peer != PEER or not origin.startswith("https:"):
+                assert (await rpc("tools/list")).status_code == 401
+                return
+            assert (await rpc("initialize", {"protocolVersion":"2025-11-25"})).status_code == 200
+            assert (await rpc("tools/list")).json()["result"]["tools"] == plan["tools"]
+            for name,args in [(ORGANIZATIONS_TOOL,{}),("project",{"organization_id":"12","arguments":{}})]:
+                assert (await rpc("tools/call",{"name":name,"arguments":args})).json()["result"]["isError"]
+            assert (await rpc("tools/list",extra={"X-Organization-ID":"12"})).json().get("error") is not None
+            assert (await rpc("tools/list",credential="bd-discovery-v1."+secrets.token_urlsafe(32))).status_code == 401
+            ingress=token(aud="mcp-gateway",azp="mcp-gateway-consumer",scope="openid")
+            assert (await rpc("tools/list",credential=ingress)).status_code == 401
+            assert (await client.get("/api/mcp/capabilities/",headers={"Authorization":"Bearer "+secret})).status_code == 401
+            assert (await client.get("/api/mcp/manifest/",headers={"Authorization":"Bearer "+secret})).status_code == 404
+    await check(PEER,ORIGIN)
+    await check("10.51.0.8",ORIGIN)
+    await check(PEER,"http://product.example")
