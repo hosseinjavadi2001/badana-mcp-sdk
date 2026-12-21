@@ -10,12 +10,9 @@ Version-specific upstream reference: https://github.com/agentic-community/mcp-ga
 The registry's runtime OBO exchanges the user's ingress JWT for an internal
 product-audience JWT. The registry does not currently implement headless OBO
 discovery for Keycloak. Do not solve this by mapping a shared machine principal
-to a product user. Register/discover the reviewed read-only tool metadata through
-a supported operator-only mechanism, or leave this integration disabled until
-a separate, scoped discovery contract is supported. Manifest is local CLI only
-in this profile. A static discovery token is not a user credential.
+to a product user. Version 0.7.0a3 adds an opt-in metadata-only discovery credential compatible with the Registry's explicit bearer scan configuration. Manifest remains local CLI only. A scan token is never a user credential.
 
-## Standard SDK wiring (0.7.0a2)
+## Standard SDK wiring (0.7.0a3)
 
 Set these variables for each product independently. Example only; the peer and
 Host must match the actual deployment, not these placeholder addresses.
@@ -117,3 +114,11 @@ local identity, organization and per-tool record authorization. Caller-selected 
    forbidden tools. Verify absence of writes/control in manifest.
 4. No production enablement or publication of live tools before independent
    security review and live test. The experimental alpha package can be released for isolated testing only. Existing 0.6.0 signed users unaffected.
+
+## Metadata-only Registry discovery (optional, 0.7.0a3)
+
+The observed 1.40.0 Registry backend_oauth implementation supports an explicit bearer scan credential separately from runtime OBO: its Keycloak headless OBO fallback is unsupported. Create a unique credential per product in a trusted operator environment using Python `secrets.token_urlsafe(32)` prefixed by `bd-discovery-v1.`. Store only its SHA-256 lowercase hex digest in `BADANA_OBO_DISCOVERY_TOKEN_SHA256` in the product environment. Store the original only as the Registry's protected bearer scan credential. Do not send it to any consumer or log it. Rotate by replacing both values and restarting the isolated product listener. Leave the variable absent to disable discovery.
+
+With the same private TLS/peer and Host restrictions, a discovery credential can initialize, ping and list static read-only descriptors. Every tools/call (including organization listing), capabilities and control route remains denied. No adapter user or organization lookup is performed during discovery. This does not imply the gateway runtime routes are correctly configured; verify the installed Registry uses OBO on every user call and does not forward the scan bearer.
+
+In the Badana production realm, the consumer ingress client is `mcp-gateway-consumer`, audience `mcp-gateway`; the actual exchange requester is `mcp-gateway-web`. The latter is the **only** allowed product-token azp; never configure the Consumer client as a product exchange requester. Product tokens must exclusively target `<service-slug>-api`. An authenticated Keycloak subject without a local active product link has no product permissions. Existing product account linkage must be explicit and bind the immutable issuer/subject, never infer from a phone match.

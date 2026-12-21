@@ -190,10 +190,13 @@ class _ASGITransport:
         return await self.sdk.call_tool(token, name, arguments, organization=req.header("x-organization-id"),
             request=req.header("x-request-id"), idempotency_key=req.header("idempotency-key"))
 
+    async def authenticate_mcp(self, token):
+        await self.sdk.authenticate(token)
+
     async def mcp(self, req, receive, send):
         sdk = self.sdk
         token = req.token()
-        await sdk.authenticate(token)
+        await self.authenticate_mcp(token)
         version = req.header("mcp-protocol-version")
         if version is not None and version not in SUPPORTED_VERSIONS:
             await response(send,400,{"error":"unsupported_protocol_version"})

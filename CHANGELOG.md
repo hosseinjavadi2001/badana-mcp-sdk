@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0a3 — experimental prerelease
+
+- Opt-in metadata-only discovery credential for Keycloak-backed Registry 1.40.0.
+- Discovery can initialize and list reviewed tool schemas but never call a tool or access user/organization data.
+- Store only a SHA-256 digest in the product; keep the high-entropy per-service bearer in Registry secret configuration. No fallback from consumer ingress tokens to product authorization.
+- Signed profile remains unchanged. Live private TLS, gateway scope policy and product linkage must still be verified per deployment.
+
 ## 0.7.0a2 — experimental prerelease
 
 - Explicit OBOSettings and product authorization profile matching the standard gateway: audience and scope are both service-slug-api.

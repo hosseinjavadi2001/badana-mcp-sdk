@@ -66,6 +66,7 @@ class OBOSettings:
     user_jwt: JWTConfig
     allowed_hosts: tuple[str, ...]
     trusted_gateway_peers: tuple[str, ...]
+    discovery_token_sha256: str | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None):
@@ -85,8 +86,13 @@ class OBOSettings:
                                  allowed_clients=frozenset({client}))
         if "BADANA_JWKS_URL" in env and env["BADANA_JWKS_URL"] != jwt.jwks_url:
             raise ValueError("OBO JWKS must match the configured Keycloak issuer")
+        digest = env.get("BADANA_OBO_DISCOVERY_TOKEN_SHA256")
+        if digest is not None:
+            import re
+            if not re.fullmatch(r"[a-f0-9]{64}", digest):
+                raise ValueError("Invalid discovery token digest")
         return cls(product, jwt, collection(env, "BADANA_ALLOWED_HOSTS"),
-                   collection(env, "BADANA_OBO_GATEWAY_PEERS"))
+                   collection(env, "BADANA_OBO_GATEWAY_PEERS"), digest)
 
     def build_sdk(self, adapter):
         from .auth import JWTVerifier
@@ -98,4 +104,5 @@ class OBOSettings:
         if sdk.config != self.product or sdk.user_verifier.config != self.user_jwt:
             raise ValueError("SDK and OBO settings do not match")
         return OBOReadOnlyApplication(sdk, allowed_hosts=self.allowed_hosts,
-                                      trusted_gateway_peers=self.trusted_gateway_peers)
+                                      trusted_gateway_peers=self.trusted_gateway_peers,
+                                      discovery_token_sha256=self.discovery_token_sha256)
