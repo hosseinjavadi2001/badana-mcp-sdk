@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0a2 — experimental prerelease
+
+- Explicit OBOSettings and product authorization profile matching the standard gateway: audience and scope are both service-slug-api.
+- Tenant context via MCP tool arguments, authenticated organization discovery and product-owned membership/record authorization.
+- Local registration plan, TLS-only OBO CLI serving and optional HTTP sidecar profile; no automatic registration or production activation.
+- Preserve signed transport defaults and the original opt-in OBO header mode for existing a1 users.
+
 ## 0.7.0a1 — experimental prerelease
 
 - Separate opt-in private read-only standard Keycloak OBO ASGI transport, no DanaPol dependency.

@@ -15,19 +15,74 @@ a supported operator-only mechanism, or leave this integration disabled until
 a separate, scoped discovery contract is supported. Manifest is local CLI only
 in this profile. A static discovery token is not a user credential.
 
-## Candidate wiring
+## Standard SDK wiring (0.7.0a2)
+
+Set these variables for each product independently. Example only; the peer and
+Host must match the actual deployment, not these placeholder addresses.
+
+```dotenv
+BADANA_PRODUCT_SLUG=example
+BADANA_PRODUCT_NAME=Example
+BADANA_SERVICE_SLUG=example-service
+BADANA_OIDC_ISSUER=https://mcp.badana.ir/realms/mcp-gateway
+BADANA_OBO_EXCHANGE_CLIENT=mcp-gateway-web
+BADANA_ALLOWED_HOSTS=product.internal.example
+BADANA_OBO_GATEWAY_PEERS=10.51.0.7
+```
 
 ```python
-from badana_mcp.obo import OBOReadOnlyApplication
+from badana_mcp import OBOSettings
 
-# sdk is an existing BadanaSDK with a dedicated product audience/scope,
-# exact Keycloak issuer, trusted JWKS, explicit allowed exchange client IDs,
-# product-owned identity mapping, per-organization permissions, read-only tools.
-app = OBOReadOnlyApplication(
-    sdk, allowed_hosts=["product.internal.example"],
-    trusted_gateway_peers=["10.51.0.7"],
-)
+settings = OBOSettings.from_env()
+sdk = settings.build_sdk(product_adapter)  # implement ProductAdapter in your product
+
+@sdk.tool(permissions=["projects.read"], read_only=True)
+async def list_projects(context, limit: int = 20):
+    """List projects in the authorized organization."""
+    return await product_adapter.list_projects(context.user, context.organization.id, limit)
+
+app = settings.application(sdk)
 ```
+
+The adapter must resolve the immutable (issuer, subject) mapping to an active
+local account; membership, permissions and record access are checked against
+the product on every call. Never map a service account, create a user
+automatically or look up a tenant by a caller-provided identity claim.
+The SDK sets both audience and required scope to `example-service-api`;
+the issuer, exact exchange client, and canonical Keycloak JWKS endpoint are
+explicit. Keycloak token lifetime must not exceed 300 seconds.
+
+```sh
+badana-mcp check --profile obo --sdk myproduct.mcp:sdk
+badana-mcp obo-plan --sdk myproduct.mcp:sdk --upstream https://product.internal.example/mcp
+badana-mcp serve --profile obo --sdk myproduct.mcp:sdk --host 10.51.0.8 --port 443 \
+  --ssl-certfile /run/tls/cert.pem --ssl-keyfile /run/tls/key.pem
+```
+
+Alternatively use `--sidecar tools.toml` with the same profile plus the
+documented private backend configuration. The backend credential is server
+only, never an end-user identity. Control and write settings are rejected.
+The plan is an operator-only JSON description, **not** a registry API payload:
+review its target audience, scopes, upstream URL and descriptors and use the
+supported registry workflow only after discovery requirements are resolved.
+Never disable certificate verification to make the private listener work.
+
+### MCP organization context
+
+Call `badana_list_organizations` with `{}` to discover the current user's
+authorized organization IDs and display names. For a product tool use:
+
+```json
+{"name":"list_projects","arguments":{"organization_id":"12","arguments":{"limit":20}}}
+```
+
+The explicit organization ID is required, including for single-organization
+users; an optional header must agree if present. The wrapper is stripped before
+the business handler; nested tenant/identity overrides remain rejected. Use self-contained inline
+input schemas (no JSON Schema references) in the standard profile. The
+original a1 direct OBO constructor with signed-profile config still supports
+header-only selection for compatibility; prefer OBOSettings for new products.
+Do not place a product's OBO application behind a public proxy.
 
 These example addresses are placeholders, not actual infrastructure. Use a
 dedicated private HTTPS listener with verified TLS, no public proxy route,
@@ -45,8 +100,7 @@ The candidate deliberately forbids writes, control, automatic user provisioning,
 non-tenant-aware products and public manifest. No configuration or release
 automation switches existing apps to this profile. All live user tools still
 use the SDK's issuer, exclusive audience, allowed client, scope, expiry,
-local identity, organization and per-tool record authorization. Caller-selected
-X-Organization-ID is untrusted until the product checks membership.
+local identity, organization and per-tool record authorization. Caller-selected organization IDs are untrusted until the product checks membership.
 
 ## Required live acceptance before use
 
@@ -59,7 +113,7 @@ X-Organization-ID is untrusted until the product checks membership.
 3. Two non-admin principals: initialize, list, allowed read, wrong workspace,
    omitted organization, wrong audience/client/scope/issuer, expired token,
    disabled membership and direct external access denied. Verify that the
-   actual gateway forwards organization context and that its own policy denies
+   actual gateway preserves the MCP argument wrapper and that its own policy denies
    forbidden tools. Verify absence of writes/control in manifest.
 4. No production enablement or publication of live tools before independent
    security review and live test. The experimental alpha package can be released for isolated testing only. Existing 0.6.0 signed users unaffected.
