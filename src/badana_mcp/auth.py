@@ -12,6 +12,8 @@ import jwt
 from .config import JWTConfig, nonempty
 from .errors import AuthenticationError
 from .jsonutil import strict_loads
+from .phone_link import normalize_mobile
+from .errors import InvalidInput
 
 MAX_JWKS_BYTES = 256 * 1024
 MAX_TOKEN_BYTES = 16384
@@ -97,7 +99,7 @@ class JWTVerifier:
             except (jwt.PyJWTError, ValueError, TypeError, KeyError, AttributeError, OSError, httpx.HTTPError, RecursionError) as exc:
                 raise AuthenticationError() from exc
 
-    async def verify(self, token: str) -> Principal:
+    async def verify(self, token: str, *, expected_mobile: str | None = None) -> Principal:
         c = self.config
         try:
             if not isinstance(token, str) or not token.isascii() or len(token) > MAX_TOKEN_BYTES:
@@ -133,6 +135,15 @@ class JWTVerifier:
             scopes = frozenset(claims["scope"].split())
             if c.required_scope not in scopes:
                 raise AuthenticationError()
+            if expected_mobile is not None:
+                # Only trust the signed, client-scoped verified phone claims.
+                if claims.get("phone_number_verified") is not True:
+                    raise AuthenticationError()
+                try:
+                    if normalize_mobile(claims.get("phone_number")) != normalize_mobile(expected_mobile):
+                        raise AuthenticationError()
+                except InvalidInput as exc:
+                    raise AuthenticationError() from exc
             return Principal(Identity(c.issuer, sub), azp, scopes, claims["exp"])
         except AuthenticationError:
             raise
