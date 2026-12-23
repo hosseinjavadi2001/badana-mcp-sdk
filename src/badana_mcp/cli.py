@@ -80,16 +80,18 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="badana-mcp",description="Badana MCP SDK local tools")
     parser.add_argument("--version",action="version",version=VERSION)
     commands = parser.add_subparsers(dest="command",required=True)
-    for cmd in ("manifest","check","serve","obo-plan"):
+    for cmd in ("manifest","check","serve","obo-plan","obo-enroll"):
         p = commands.add_parser(cmd)
         group = p.add_mutually_exclusive_group(required=True)
         group.add_argument("--sdk",help="Trusted Python module:attribute")
         group.add_argument("--sidecar",help="Local TOML tool definition file")
-        if cmd != "obo-plan":
+        if cmd not in ("obo-plan","obo-enroll"):
             p.add_argument("--profile",choices=("signed","obo"),default="signed")
         else:
             p.set_defaults(profile="obo")
             p.add_argument("--upstream",required=True)
+            if cmd == "obo-enroll":
+                p.add_argument("--approved-envelope",required=True,help="Short-lived deployment-controller artifact")
         if cmd == "serve":
             p.add_argument("--host",default="127.0.0.1")
             p.add_argument("--port",type=int,default=8000)
@@ -127,6 +129,10 @@ def main(argv=None):
         manifest = sdk.manifest()
         if args.command == "obo-plan":
             print(json.dumps(app.registration_plan(args.upstream),ensure_ascii=False,indent=2))
+        elif args.command == "obo-enroll":
+            from .enrollment import load_approved_envelope, submit_approved_registration
+            ack=submit_approved_registration(app.registration_plan(args.upstream),load_approved_envelope(args.approved_envelope))
+            print(json.dumps(ack,ensure_ascii=False))
         elif args.command == "manifest":
             print(json.dumps(manifest,ensure_ascii=False,indent=2))
         elif args.command == "check":
