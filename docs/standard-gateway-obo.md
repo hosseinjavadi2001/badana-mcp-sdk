@@ -1,10 +1,10 @@
-# Standard gateway OBO compatibility (experimental, read-only)
+# Standard gateway OBO compatibility (0.7.0, read-only)
 
-This candidate is an independent opt-in transport for same-Keycloak delegated
+This profile is an independent opt-in transport for same-Keycloak delegated
 JWTs through a standard MCP gateway, not a replacement for the signed-request
 profile. The original ASGIApplication continues to require its pinned gateway
 proof, including on manifest. No automatic fallback. No DanaPol deployment or
-broker required by this candidate.
+broker required by this profile.
 
 Version-specific upstream reference: https://github.com/agentic-community/mcp-gateway-registry/blob/1.40.0/docs/obo-token-exchange.md .
 The registry's runtime OBO exchanges the user's ingress JWT for an internal
@@ -12,7 +12,7 @@ product-audience JWT. The registry does not currently implement headless OBO
 discovery for Keycloak. Do not solve this by mapping a shared machine principal
 to a product user. Version 0.7.0a3 adds an opt-in metadata-only discovery credential compatible with the Registry's explicit bearer scan configuration. Manifest remains local CLI only. A scan token is never a user credential.
 
-## Standard SDK wiring (0.7.0a3)
+## Standard SDK wiring (0.7.0)
 
 Set these variables for each product independently. Example only; the peer and
 Host must match the actual deployment, not these placeholder addresses.
@@ -93,7 +93,7 @@ do not enable this profile.
 
 Unlike the signed profile, OBO bearer authorization does not prove a specific
 request body, target or human approval. A bearer can be replayed until expiry.
-The candidate deliberately forbids writes, control, automatic user provisioning,
+The profile deliberately forbids writes, control, automatic user provisioning,
 non-tenant-aware products and public manifest. No configuration or release
 automation switches existing apps to this profile. All live user tools still
 use the SDK's issuer, exclusive audience, allowed client, scope, expiry,
@@ -112,8 +112,9 @@ local identity, organization and per-tool record authorization. Caller-selected 
    disabled membership and direct external access denied. Verify that the
    actual gateway preserves the MCP argument wrapper and that its own policy denies
    forbidden tools. Verify absence of writes/control in manifest.
-4. No production enablement or publication of live tools before independent
-   security review and live test. The experimental alpha package can be released for isolated testing only. Existing 0.6.0 signed users unaffected.
+4. Before enabling production tools, review the security boundaries and complete
+   live acceptance for the product. The package release is not deployment approval.
+   Existing 0.6.0 signed users are unaffected.
 
 ## Metadata-only Registry discovery (optional, 0.7.0a3)
 
@@ -121,4 +122,8 @@ The observed 1.40.0 Registry backend_oauth implementation supports an explicit b
 
 With the same private TLS/peer and Host restrictions, a discovery credential can initialize, ping and list static read-only descriptors. Every tools/call (including organization listing), capabilities and control route remains denied. No adapter user or organization lookup is performed during discovery. This does not imply the gateway runtime routes are correctly configured; verify the installed Registry uses OBO on every user call and does not forward the scan bearer.
 
-In the Badana production realm, the consumer ingress client is `mcp-gateway-consumer`, audience `mcp-gateway`; the actual exchange requester is `mcp-gateway-web`. The latter is the **only** allowed product-token azp; never configure the Consumer client as a product exchange requester. Product tokens must exclusively target `<service-slug>-api`. An authenticated Keycloak subject without a local active product link has no product permissions. Existing product account linkage must be explicit and bind the immutable issuer/subject, never infer from a phone match.
+In the Badana production realm, approved consumers use dedicated authorization-code clients (for example `badana-chatgpt`) with gateway audiences; the actual exchange requester is `mcp-gateway-web`. The latter is the **only** allowed product-token azp; never configure the Consumer client as a product exchange requester. Product tokens must exclusively target `<service-slug>-api`. An authenticated Keycloak subject without a local active product link has no product permissions. Existing product account linkage must be explicit and bind the immutable issuer/subject, never infer from a phone match.
+
+## Deployment enrollment and FTMS onboarding
+
+Install `badana-mcp-sdk[serve]==0.7.0`. Use the product's own adapter and a unique service slug (for FTMS, confirm the operator-assigned slug). The private upstream, dedicated discovery bearer, exact gateway peer and product audience must be provisioned by trusted infrastructure. Client credentials may be provisioned once by operators. The SDK derives its local tool manifest; the optional controller-signed `/run/badana-mcp/approved-enrollment.json` submits that manifest once on startup. A missing artifact does not register anything. A 202 acknowledgement is queued, not admission. Until the production controller is verified, use the existing controlled Registry registration workflow. The consumer uses the same shared endpoint `https://mcp.badana.ir/airegistry-tools/mcp`; no new plugin per product. Keep all business permissions in the destination product. Verify authorized and unauthorized users before enabling FTMS.

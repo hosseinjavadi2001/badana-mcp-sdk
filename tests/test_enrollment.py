@@ -7,7 +7,7 @@ from badana_mcp.enrollment import submit_approved_registration,load_approved_env
 
 NOW=1798000000
 def fixture():
-    plan={"sdk_version":"0.7.0a4","target_audience":"alpha-api","upstream_url":"https://alpha-private/mcp","tools":[]}
+    plan={"sdk_version":"0.7.0","target_audience":"alpha-api","upstream_url":"https://alpha-private/mcp","tools":[]}
     envelope={"timestamp":str(NOW),"signature":"A"*86,
               "event":{"kind":"product","id":"alpha","owner":"deployment-owner","revision":2,
                        "active":True,"manifest":plan.copy()}}

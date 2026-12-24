@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0 — final distribution for the read-only OBO profile
+
+- Preserve signed-profile defaults and product-owned authorization.
+- Include the standard private TLS OBO transport, metadata-only scan credentials, versioned registration plans and controller-approved enrollment at startup or through the CLI.
+- Enrollment requires a fresh deployment-controller signature matching the exact local manifest; a queued acknowledgement is not proof of registration.
+- The previous 0.7.0a4 profile has passed live ChatGPT-to-ERP read acceptance. New products still require private TLS, dedicated discovery credentials, scoped exchange, real product authorization and acceptance; automatic production controller rollout and independent security review remain outstanding.
+- No write or control operations in standard OBO; no automatic role grants or user creation.
+
+## 0.7.0a4 — experimental prerelease
+
+- Refine product-account linkage and standard gateway compatibility before the final 0.7.0 distribution.
+
 ## 0.7.0a3 — experimental prerelease
 
 - Opt-in metadata-only discovery credential for Keycloak-backed Registry 1.40.0.
