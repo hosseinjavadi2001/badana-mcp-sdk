@@ -24,4 +24,4 @@ The verify and build jobs do not have OIDC publishing permission. Only the final
 
 PyPI releases cannot be overwritten with a new distribution of the same version. Correct a broken release by incrementing the version and following this procedure again. If an upload partially succeeds, inspect the registry and run logs before taking further action. Do not silently skip existing files.
 
-The current 0.x series is alpha, not production-certified. Passing automated release checks does not prove live integration with an identity provider or product.
+Version 0.7.0 is a non-prerelease distribution of the documented profiles, not an independent production-security certification. Passing automated release checks does not prove live integration with a new identity provider or product.

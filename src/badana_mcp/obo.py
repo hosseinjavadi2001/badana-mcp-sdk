@@ -79,6 +79,36 @@ class OBOReadOnlyApplication(_ASGITransport):
         super().__init__(sdk, allowed_hosts=allowed_hosts, allowed_origins=(),
                          request_timeout=request_timeout, max_concurrency=max_concurrency)
 
+    async def __call__(self, scope, receive, send):
+        # The private listener already owns the ASGI lifespan; do not add a
+        # service or require an application-specific startup command.
+        if scope["type"]!="lifespan" or not self.standard:
+            return await super().__call__(scope,receive,send)
+        import asyncio
+        from .enrollment import register_startup
+        while True:
+            event=await receive()
+            if event["type"]=="lifespan.startup":
+                try:
+                    status=getattr(self,"_registration_status",None)
+                    if status=="failed":
+                        raise ValueError("Prior SDK registration failed")
+                    if status is None:
+                        # Keep a failed/uncertain result closed even if an ASGI
+                        # host sends a second startup event to the same instance.
+                        self._registration_status="failed"
+                        await asyncio.to_thread(register_startup,self)
+                        self._registration_status="complete"
+                    await send({"type":"lifespan.startup.complete"})
+                except Exception:
+                    # No artifact, manifest, credential or exception content in logs.
+                    await send({"type":"lifespan.startup.failed",
+                                "message":"Approved SDK registration failed"})
+                    return
+            elif event["type"]=="lifespan.shutdown":
+                await send({"type":"lifespan.shutdown.complete"})
+                return
+
     async def authorized_dispatch(self, req, receive, send):
         # No X-Forwarded-For, Forwarded, X-User, or caller-provided identity.
         try:

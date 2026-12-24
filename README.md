@@ -7,7 +7,7 @@
 
 Framework-independent Python SDK for secure product integration with an MCP gateway, including DanaPol. Use the same core from an existing application, an ASGI server, or a separately deployed Python integration service. No Django, FastAPI, FastMCP, ORM, or product database is required.
 
-**Experimental prerelease:** [0.7.0a3](https://pypi.org/project/badana-mcp-sdk/0.7.0a3/) (stable installation baseline: 0.6.0) · Python 3.11+ · [MIT License](https://github.com/hosseinjavadi2001/badana-mcp-sdk/blob/main/LICENSE). Published through GitHub Actions using PyPI Trusted Publishing (OIDC). The SDK is in alpha development; it is not yet production-certified.
+**Release: 0.7.0** (non-prerelease distribution) · Python 3.11+ · [MIT License](https://github.com/hosseinjavadi2001/badana-mcp-sdk/blob/main/LICENSE). Published through GitHub Actions using PyPI Trusted Publishing (OIDC). The standard Badana MCP OBO profile is read-only. Each deployment requires its own live authorization and transport acceptance; no independent security certification is claimed.
 
 ## Why Badana MCP SDK?
 
@@ -53,10 +53,10 @@ For standalone ASGI serving, install the optional extra:
 python -m pip install 'badana-mcp-sdk[serve]'
 ```
 
-Pin the existing signed-profile release for reproducible integration:
+Pin the release for reproducible integration (the signed transport remains the default):
 
 ```bash
-python -m pip install 'badana-mcp-sdk[serve]==0.6.0'
+python -m pip install 'badana-mcp-sdk[serve]==0.7.0'
 badana-mcp --version
 ```
 
@@ -216,9 +216,9 @@ No real service credentials are required by the tests. CI tests Python 3.11, 3.1
 ## Release and compatibility status
 
 - Published package: [badana-mcp-sdk on PyPI](https://pypi.org/project/badana-mcp-sdk/).
-- Release 0.6.0: alpha; supports the documented tools-only MCP profile and DanaPol v1 integration contract.
+- Release 0.7.0: signed-profile compatibility and opt-in private read-only standard OBO, including metadata-only discovery and controller-approved enrollment.
 - PyPI publishing uses a separate explicitly requested release workflow and OIDC Trusted Publishing, without a long-lived PyPI API token. See the [release procedure](https://github.com/hosseinjavadi2001/badana-mcp-sdk/blob/main/docs/release.md).
-- Live end-to-end product integration and independent security review remain outstanding. The SDK is not a complete implementation of every MCP feature.
+- The preceding 0.7.0a4 profile has passed live ChatGPT-to-ERP discovery and read operations through the shared Badana MCP endpoint. That is not independent certification of this release or acceptance for every product. Full automatic controller provisioning and second-product acceptance remain outstanding.
 
 ## License
 
@@ -251,5 +251,21 @@ application = connection.application(build)
 ```
 
 Use the same connection in account-link views: configuration() returns the trusted issuer, callback, resource and product metadata; client.start(..., mobile=...) uses your authenticated local user. Validate in one command with `badana-mcp connect check`, then import draft tools using `badana-mcp connect sync` after the product is running. Tools are never published automatically. Public keys refresh from the authenticated pinned HTTPS origin within 60 seconds. Missing/expired discovery denies MCP rather than removing signatures; the host application can still start. Existing manual SDKSettings, GatewayProofVerifier and ProductLinkClient remain available. Legacy start calls may omit mobile; the server decides whether legacy accounts may renew and can reject new identities without it.
-## Experimental standard gateway compatibility
-See [standard gateway OBO](https://github.com/hosseinjavadi2001/badana-mcp-sdk/blob/main/docs/standard-gateway-obo.md) for the opt-in private read-only candidate. The signed-request DanaPol profile remains unchanged. Install the experimental prerelease with `pip install badana-mcp-sdk==0.7.0a3`. This is not live compatibility certification. Existing 0.6.0 deployments do not automatically switch profile.
+## Standard Badana MCP gateway integration (read-only)
+See [standard gateway OBO](https://github.com/hosseinjavadi2001/badana-mcp-sdk/blob/main/docs/standard-gateway-obo.md) for the opt-in private read-only profile. The signed-request DanaPol profile remains unchanged. Install `pip install badana-mcp-sdk==0.7.0`. Each product must pass live acceptance. Existing 0.6.0 deployments do not automatically switch profile.
+
+
+### Automatic standard OBO enrollment on deployment
+
+The standard OBO ASGI listener consumes the platform-managed read-only file
+`/run/badana-mcp/approved-enrollment.json` during lifespan startup. The
+deployment controller must authenticate ownership and the approved private
+destination, then supply a fresh signed artifact matching the actual SDK
+manifest. No controller signing key belongs in the product. The SDK derives
+the complete tool list locally and submits the artifact once; no tool-by-tool
+configuration is needed. A rejected or ambiguous submission fails startup
+without retry or sensitive output. A listener without this file retains its
+existing behavior. HTTP 202 is a queued enrollment, not live admission;
+verified transport, native registration and delegated user acceptance are
+still required before publication. This package does not itself configure
+the production controller or mount.

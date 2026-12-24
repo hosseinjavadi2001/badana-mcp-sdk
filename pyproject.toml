@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "badana-mcp-sdk"
-version = "0.7.0a4"
+version = "0.7.0"
 description = "Framework-independent Python SDK for secure MCP product integrations"
 readme = "README.md"
 license = "MIT"
@@ -17,7 +17,6 @@ dependencies = [
   "jsonschema>=4.23,<5",
 ]
 classifiers = [
-  "Development Status :: 3 - Alpha",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
