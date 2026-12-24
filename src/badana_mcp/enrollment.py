@@ -80,3 +80,27 @@ def submit_approved_registration(plan, envelope, *, now=None):
         return ack
     except (httpx.HTTPError,OSError,ValueError,TypeError,KeyError):
         raise ValueError("Registration rejected or unresolved; no automatic retry") from None
+
+# One platform-standard deployment mount. The signed artifact, not an app
+# supplied URL or an environment flag, is the authority for registration.
+STARTUP_ENVELOPE = Path("/run/badana-mcp/approved-enrollment.json")
+
+def register_startup(application):
+    """Submit the actual local SDK catalog once at an approved deployment start.
+
+    Legacy/private listeners without an artifact continue serving unchanged.
+    A present artifact must be valid; a failed registration is not silently
+    converted into a published route. Deployment supplies a fresh artifact
+    for each new rollout, with no tool-by-tool configuration.
+    """
+    try:
+        envelope=load_approved_envelope(STARTUP_ENVELOPE)
+    except FileNotFoundError:
+        return None
+    if not getattr(application,"standard",False):
+        raise ValueError("Approved enrollment requires standard OBO")
+    try:
+        upstream=envelope["event"]["manifest"]["upstream_url"]
+    except (KeyError,TypeError):
+        raise ValueError("Invalid deployment artifact") from None
+    return submit_approved_registration(application.registration_plan(upstream),envelope)

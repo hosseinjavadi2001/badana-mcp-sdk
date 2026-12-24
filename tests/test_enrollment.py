@@ -61,3 +61,41 @@ class EnrollmentTests(unittest.TestCase):
             p.write_text('{"event":{},"event":{}}')
             with self.assertRaises(ValueError):load_approved_envelope(p)
     
+
+class StartupEnrollmentTests(unittest.TestCase):
+    def test_local_manifest_generated_and_submitted_from_standard_mount(self):
+        from types import SimpleNamespace
+        from badana_mcp.enrollment import register_startup
+        plan,envelope=fixture()
+        with tempfile.TemporaryDirectory() as d:
+            mount=Path(d)/"approved-enrollment.json"
+            app=SimpleNamespace(standard=True,registration_plan=MagicMock(return_value=plan))
+            with patch("badana_mcp.enrollment.STARTUP_ENVELOPE",mount),patch("badana_mcp.enrollment.submit_approved_registration",return_value={"state":"pending"}) as submit:
+                self.assertIsNone(register_startup(app))
+                submit.assert_not_called()
+                mount.write_text(json.dumps(envelope))
+                self.assertEqual(register_startup(app),{"state":"pending"})
+                app.registration_plan.assert_called_once_with(plan["upstream_url"])
+                submit.assert_called_once_with(plan,envelope)
+                app.standard=False
+                with self.assertRaises(ValueError):register_startup(app)
+                self.assertEqual(submit.call_count,1)
+
+    def test_lifespan_registers_before_ready_and_fails_closed(self):
+        import asyncio
+        from badana_mcp.obo import OBOReadOnlyApplication
+        async def exercise(failure):
+            app=object.__new__(OBOReadOnlyApplication)
+            app.standard=True
+            events=iter([{"type":"lifespan.startup"},{"type":"lifespan.startup"},{"type":"lifespan.shutdown"}])
+            sent=[]
+            async def receive():return next(events)
+            async def send(event):sent.append(event)
+            with patch("badana_mcp.enrollment.register_startup",side_effect=ValueError("private value") if failure else None) as register:
+                await app({"type":"lifespan"},receive,send)
+                register.assert_called_once_with(app)
+            return sent
+        self.assertEqual([x["type"] for x in asyncio.run(exercise(False))],
+            ["lifespan.startup.complete","lifespan.startup.complete","lifespan.shutdown.complete"])
+        failed=asyncio.run(exercise(True))
+        self.assertEqual(failed,[{"type":"lifespan.startup.failed","message":"Approved SDK registration failed"}])
