@@ -253,3 +253,19 @@ application = connection.application(build)
 Use the same connection in account-link views: configuration() returns the trusted issuer, callback, resource and product metadata; client.start(..., mobile=...) uses your authenticated local user. Validate in one command with `badana-mcp connect check`, then import draft tools using `badana-mcp connect sync` after the product is running. Tools are never published automatically. Public keys refresh from the authenticated pinned HTTPS origin within 60 seconds. Missing/expired discovery denies MCP rather than removing signatures; the host application can still start. Existing manual SDKSettings, GatewayProofVerifier and ProductLinkClient remain available. Legacy start calls may omit mobile; the server decides whether legacy accounts may renew and can reject new identities without it.
 ## Experimental standard gateway compatibility
 See [standard gateway OBO](https://github.com/hosseinjavadi2001/badana-mcp-sdk/blob/main/docs/standard-gateway-obo.md) for the opt-in private read-only candidate. The signed-request DanaPol profile remains unchanged. Install the experimental prerelease with `pip install badana-mcp-sdk==0.7.0a3`. This is not live compatibility certification. Existing 0.6.0 deployments do not automatically switch profile.
+
+
+### Automatic standard OBO enrollment on deployment
+
+The standard OBO ASGI listener consumes the platform-managed read-only file
+`/run/badana-mcp/approved-enrollment.json` during lifespan startup. The
+deployment controller must authenticate ownership and the approved private
+destination, then supply a fresh signed artifact matching the actual SDK
+manifest. No controller signing key belongs in the product. The SDK derives
+the complete tool list locally and submits the artifact once; no tool-by-tool
+configuration is needed. A rejected or ambiguous submission fails startup
+without retry or sensitive output. A listener without this file retains its
+existing behavior. HTTP 202 is a queued enrollment, not live admission;
+verified transport, native registration and delegated user acceptance are
+still required before publication. This candidate does not itself configure
+the production controller or mount.

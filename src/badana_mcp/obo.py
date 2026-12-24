@@ -90,9 +90,15 @@ class OBOReadOnlyApplication(_ASGITransport):
             event=await receive()
             if event["type"]=="lifespan.startup":
                 try:
-                    if not getattr(self,"_registration_attempted",False):
-                        self._registration_attempted=True
+                    status=getattr(self,"_registration_status",None)
+                    if status=="failed":
+                        raise ValueError("Prior SDK registration failed")
+                    if status is None:
+                        # Keep a failed/uncertain result closed even if an ASGI
+                        # host sends a second startup event to the same instance.
+                        self._registration_status="failed"
                         await asyncio.to_thread(register_startup,self)
+                        self._registration_status="complete"
                     await send({"type":"lifespan.startup.complete"})
                 except Exception:
                     # No artifact, manifest, credential or exception content in logs.
